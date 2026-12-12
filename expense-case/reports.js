@@ -18,32 +18,33 @@
 
   function caseReport(item) {
     const entries=archiveEntries(item).slice().sort(byNewest), totals=ranks(entries);
-    const top=topCategories(totals).map(row=>row.i);
-    const marked=suspectIds(item.reports.at(-1).version);
+    const assessment=caseAssessment(totals),top=assessment.leaders;
+    const lastMarked=eligibleSuspects(item.finalSuspects ?? item.reports.at(-1).version);
+    const weeksBySuspect=archiveSuspectWeeks(item),marked=Object.keys(weeksBySuspect).map(Number);
     const visible=[...new Set([
-      ...Array.from({length:item.categoryCount ?? defaultCategories.length},(_,i)=>i),
-      ...totals.map(row=>row.i),...marked,item.culprit,...item.links.flatMap(link=>[link.a,link.b])
+      ...Array.from({length:item.categoryCount ?? defaultCategories.length},(_,i)=>i).filter(categoryVisible),
+      ...totals.map(row=>row.i),...marked,...(Number.isInteger(item.culprit)?[item.culprit]:[]),...item.links.flatMap(link=>[link.a,link.b])
     ])];
-    const reports=item.reports.filter(record=>typeof record.result==='boolean');
-    const hits=reports.filter(record=>record.result).length;
+    const reports=item.reports.filter(record=>weeklyResult(record)!==null);
+    const hits=reports.filter(record=>weeklyResult(record)).length;
     return {
       title:caseTitle(item.number,item.start ?? item.reports[0].week),
-      board:{visible,links:item.links,top,marked,totals,archived:true},
+      board:{visible,links:item.links,top,marked,totals,archived:true,weeksBySuspect},
       tables:[
         table('Итог дела',['Показатель','Значение'],[
           ['Расходы за всё дело',sum(entries)],
-          ['Виновный за всё дело',names(top)],
-          ['Решение детектива',categories[item.culprit]],
-          ['Итог последней недели',item.reports.at(-1).result===true?'Подозреваемый заключён под стражу, дело передано в суд.':item.reports.at(-1).result===false?'Подозреваемый не пойман.':marked.length?'Недостаточно данных':'Подозреваемые не выбраны'],
+          ['Виновный за всё дело',assessment.unresolved?coldCaseText:names(top) || 'Нет расходов'],
+          ['Версия детектива',item.finalSuspects===undefined?(Number.isInteger(item.culprit) && item.culprit!==state.unknownSuspect?categories[item.culprit]:'Не выбрана'):names(lastMarked) || 'Не выбрана'],
+          ['Итог последней недели',assessment.unresolved?coldCaseText:weeklyResult(item.reports.at(-1))===true?'Подозреваемый заключён под стражу, дело передано в суд.':weeklyResult(item.reports.at(-1))===false?'Подозреваемый не пойман.':lastMarked.length?'Недостаточно данных':'Подозреваемые не выбраны'],
           ['Версий угадано',hits],['Версий проверено',reports.length]
         ]),
-        table('Подозреваемые',['Категория','Расходы, ₽','Подозрение последней недели','Виновный'],visible.map(i=>[
-          categories[i],totals.find(row=>row.i===i)?.total ?? 0,marked.includes(i)?'Да':'',top.includes(i)?'Да':''
+        table('Подозреваемые',['Категория','Расходы, ₽','Недели под подозрением','Виновный'],visible.map(i=>[
+          categories[i],totals.find(row=>row.i===i)?.total ?? 0,(weeksBySuspect[i] ?? []).join(', '),top.includes(i)?'Да':''
         ])),
         table('Связи на доске',['Первый портрет','Второй портрет','Заметка'],item.links.map(link=>[categories[link.a],categories[link.b],link.note])),
         table('Версии по неделям',['Неделя','Версия детектива','Лидер недели','Результат'],item.reports.map(record=>[
-          weekLabel(record.week),names(suspectIds(record.version)),names(record.leaders.map(row=>row.i)),
-          record.result===true?'Угадано':record.result===false?'Не угадано':suspectIds(record.version).length?'Нет данных':'Без версии'
+          weekLabel(record.week),names(eligibleSuspects(record.version)),names(record.leaders.map(row=>row.i)),
+          weeklyResult(record)===true?'Угадано':weeklyResult(record)===false?'Не угадано':eligibleSuspects(record.version).length?'Нет данных':'Без версии'
         ])),
         table('Расходы по неделям',['Неделя','Категория','Расходы, ₽'],item.reports.flatMap(record=>record.list.map(row=>[
           weekLabel(record.week),categories[row.i],row.total
@@ -77,7 +78,7 @@
     const targetName=move=>accounts[move.to]?.name ?? '';
     const tables=[
       table('Остатки',['Счёт','Начальный остаток, ₽','Текущий остаток, ₽'],accounts.flatMap((account,i)=>
-        index===null || index===i ? [[account.name,account.opening,totals[i]]] : [])),
+        accountVisible(i) && (index===null || index===i) ? [[account.name,account.opening,totals[i]]] : [])),
       table('Операции',['Дата','Время','Операция','Счёт','Счёт получателя','Детали','Сумма, ₽','Комиссия, ₽'],movements.map(move=>[
         dayText(move),move.time ?? '',move.type,accountName(move),targetName(move),move.detail ?? '',move.signed,move.fee ?? ''
       ]),movements.map(move=>[
@@ -94,8 +95,8 @@
 
   function weekReport(record) {
     const entries=state.entries.filter(entry=>entry.week===record.week).slice().sort(byNewest);
-    const totals=ranks(entries), marked=suspectIds(record.version);
-    const visible=categories.map((_,i)=>i);
+    const totals=ranks(entries), marked=eligibleSuspects(record.version), result=weeklyResult(record);
+    const visible=categoryIndices();
     return {
       title:caseTitle(state.number,state.start)+' · '+weekLabel(record.week),
       board:{visible,links:state.links,top:[],marked,totals},
@@ -103,7 +104,7 @@
         table('Итоги недели',['Показатель','Значение'],[
           ['Неделя',weekLabel(record.week)],['Расходы, ₽',sum(entries)],
           ['Версия детектива',names(marked)],['Больше всего расходов',names(record.leaders.map(row=>row.i))],
-          ['Результат',record.result===true?'Угадано':record.result===false?'Не угадано':marked.length?'Нет данных':'Без версии']
+          ['Результат',result===true?'Угадано':result===false?'Не угадано':marked.length?'Нет данных':'Без версии']
         ]),
         table('Категории',['Категория','Расходы, ₽'],totals.map(row=>[categories[row.i],row.total])),
         table('Улики',['Дата','Время','Категория','Счёт','Заметка','Расход, ₽'],entries.map(entry=>[
@@ -127,7 +128,8 @@
   }
 
   function boardImage(board) {
-    return Promise.all(portraitSheets.map(sheet=>loadPortraitSheet(sheet.file))).then(images=>{
+    return Promise.all(portraitSheets.map(sheet=>loadPortraitSheet(sheet.file))).then(async images=>{
+      if(board.weeksBySuspect)await document.fonts.load('700 18px CaseHandwriting','Подозреваемая');
       const columns=6, cell=164, photo=135, left=28, top=30;
       const canvas=document.createElement('canvas');
       canvas.width=left*2+columns*cell;
@@ -139,7 +141,7 @@
         const x=left+(i%columns)*cell+7,y=top+Math.floor(i/columns)*192;
         const slot=portraitSlot(id),group=portraitSheets.findLastIndex(sheet=>slot>=sheet.start);
         const sheet=portraitSheets[group],image=images[group],cellIndex=slot-sheet.start;
-        const sx=image.width/sheet.columns,sy=image.height/2;
+        const sx=image.width/sheet.columns,sy=image.height/(sheet.rows ?? 2);
         ctx.fillStyle='#75533a';ctx.fillRect(x-5,y-5,photo+10,photo+44);
         ctx.fillStyle='#ead4ad';ctx.fillRect(x,y,photo,photo+34);
         ctx.drawImage(image,(cellIndex%sheet.columns)*sx,Math.floor(cellIndex/sheet.columns)*sy,sx,sy,x,y,photo,photo);
@@ -147,7 +149,14 @@
         ctx.fillText(categories[id],x+photo/2,y+photo+15,photo-7);
         ctx.font='13px sans-serif';
         ctx.fillText(money(board.totals.find(row=>row.i===id)?.total ?? 0),x+photo/2,y+photo+29,photo-7);
-        if(board.marked.includes(id)){
+        if(board.marked.includes(id) && board.weeksBySuspect){
+          ctx.save();ctx.translate(x+photo*.56,y+photo*.78);ctx.rotate(-.20);ctx.textAlign='center';ctx.globalAlpha=.88;
+          ctx.font='700 18px CaseHandwriting, cursive';ctx.fillStyle='#701e38';ctx.strokeStyle='#000';ctx.lineWidth=.5;
+          const label=portraitChoices.female.includes(slot)?'Подозреваемая':'Подозреваемый';
+          ctx.strokeText(label,0,0,photo*.92);ctx.fillText(label,0,0,photo*.92);
+          ctx.beginPath();ctx.moveTo(-photo*.40,3);ctx.lineTo(photo*.40,3);ctx.strokeStyle='#701e38';ctx.lineWidth=1.5;ctx.stroke();
+          ctx.font='700 14px CaseHandwriting, cursive';ctx.fillStyle='#17603d';ctx.fillText('Недели: '+board.weeksBySuspect[id].join(', '),0,17,photo*.92);ctx.restore();
+        }else if(board.marked.includes(id)){
           ctx.strokeStyle='#701e38';ctx.lineWidth=5;ctx.beginPath();
           ctx.ellipse(x+photo/2,y+photo/2,photo*.51,photo*.53,-.13,0,Math.PI*2);ctx.stroke();
         }
@@ -178,7 +187,7 @@
       content.push({text:section.title,style:'title',...(i?{pageBreak:'before'}:{})});
       if(section.board) {
         content.push({image:await boardImage(section.board),fit:[515,480],alignment:'center',margin:[0,0,0,6]});
-        content.push({text:section.board.archived?'Бордовый круг — подозреваемые последней недели. Красный крест — виновный за всё дело.':'Бордовый круг — версия детектива. Показаны текущие связи на доске.',style:'muted'});
+        content.push({text:section.board.archived?'Надпись показывает подозреваемых и номера недель с начала дела. Красный крест — виновный за всё дело.':'Бордовый круг — версия детектива. Показаны текущие связи на доске.',style:'muted'});
       }
       for(const item of section.tables){
         content.push({text:item.name,style:'heading',headlineLevel:1});
@@ -279,7 +288,7 @@
     const entries=state.entries.filter(entry=>entry.week>=state.start && entry.week<=state.week);
     const totals=ranks(entries);
     const summary={title:caseTitle(state.number,state.start)+' · текущее расследование',
-      board:{visible:categories.map((_,i)=>i),links:state.links,top:[],marked:suspectIds(state.version?.cats ?? state.version?.cat),totals},
+      board:{visible:categoryIndices(),links:state.links,top:[],marked:eligibleSuspects(state.version?.cats ?? state.version?.cat),totals},
       tables:[table('Итог дела',['Показатель','Значение'],[['Период',weekLabel(state.start)+' — '+weekLabel(state.week)],['Расходы за всё дело, ₽',sum(entries)],['Статус','Расследование продолжается']]),
         table('Категории',['Категория','Расходы, ₽'],totals.map(row=>[categories[row.i],row.total])),
         table('Текущие связи на доске',['Первый портрет','Второй портрет','Заметка'],state.links.map(link=>[categories[link.a],categories[link.b],link.note ?? '']))]};

@@ -3,7 +3,8 @@ const portraitSheets = [
   {file:'portraits.webp',columns:3,start:0},
   {file:'portraits-extra.webp',columns:3,start:6},
   {file:'portraits-women.webp',columns:5,start:12},
-  {file:'portraits-men.webp',columns:5,start:22}
+  {file:'portraits-men.webp',columns:5,start:22},
+  {file:'portrait-unknown.png',columns:1,rows:1,start:32}
 ];
 const portraitChoices = {
   any:Array.from({length:32},(_,i)=>i),
@@ -78,11 +79,17 @@ const categories = [
   ...defaultCategories.map((name,i)=>state.suspectOverrides?.[i]?.name ?? name),
   ...(state.customSuspects ?? []).map(suspect=>suspect.name)
 ];
+const categoryVisible = i => !(state.deletedSuspects ?? []).includes(i);
+const categoryIndices = () => categories.map((_,i)=>i).filter(categoryVisible);
+const eligibleSuspects = value => suspectIds(value).filter(i=>i!==state.unknownSuspect && categoryVisible(i));
+const selectableSuspects = () => categoryIndices().filter(i=>i!==state.unknownSuspect);
 const categoryLabel = i => escape(categories[i]);
 const accounts = [
   ...defaultAccounts.map((account,i)=>({...account,opening:state.emptyProfile?0:account.opening,...state.accountOverrides?.[i]})),
   ...(state.customAccounts ?? [])
 ];
+const accountVisible = i => !(state.hiddenAccounts ?? []).includes(i);
+const accountIndices = () => accounts.map((_,i)=>i).filter(accountVisible);
 const accountLabel = i => escape(accounts[i].name);
 const accountTone = art => art%4;
 const save = () => profileStore.write(state);
@@ -125,6 +132,7 @@ function transaction(entry) {
   return '<div class="row clue"><div><strong>'+escape(entry.note || categories[entry.cat])+'</strong><small>'+accountLabel(entry.account)+' · '+dateLabel(entry.week,entry.day)+(entry.time?' · '+escape(entry.time):'')+'</small></div><span class="amount">'+money(entry.amount)+'</span></div>';
 }
 function portraitSlot(i) {
+  if(i===state.unknownSuspect)return 32;
   return i < defaultCategories.length
     ? state.suspectOverrides?.[i]?.portrait ?? i
     : state.customSuspects[i-defaultCategories.length].portrait;
@@ -136,32 +144,32 @@ function portraitImage(slot,fallback='') {
   const group = portraitSheets.findLastIndex(sheet=>slot>=sheet.start);
   const {file,columns,start} = portraitSheets[group];
   const n = slot-start;
-  return '<div aria-hidden="true" data-sheet="'+group+'" class="portrait '+(portraitLoaded[group]?'loaded':'')+'" style="--pos:'+((n%columns)*100/(columns-1))+'% '+(n>=columns?100:0)+'%;--size:'+(columns*100)+'% 200%;--portraits:url('+file+')">'+escape(fallback)+'</div>';
+  const rows=portraitSheets[group].rows ?? 2;
+  return '<div aria-hidden="true" data-sheet="'+group+'" class="portrait '+(portraitLoaded[group]?'loaded':'')+'" style="--pos:'+(columns===1?0:(n%columns)*100/(columns-1))+'% '+(n>=columns?100:0)+'%;--size:'+(columns*100)+'% '+(rows*100)+'%;--portraits:url('+file+')">'+escape(fallback)+'</div>';
 }
-function suspectCards(visible,totals,marked,active=true,leaders=[]) {
-  return visible.map(i => '<button data-category="'+i+'" class="portrait-card '+(marked.includes(i)?'suspect ':'')+(active && first===i?'selected ':'')+(leaders.includes(i)?'case-leader':'')+'" style="--tilt:'+[-2,1.8,-1.3,1.8,-2,2][i%6]+'deg" data-action="'+(active?'portrait':'archive-portrait')+':'+i+'"><span class="portrait-frame">'+portrait(i)+(active && marked.includes(i)?'<span class="suspect-handwriting">'+(portraitChoices.female.includes(portraitSlot(i))?'Подозреваемая':'Подозреваемый')+'</span>':'')+'</span>'+(leaders.includes(i)?'<span aria-hidden="true" class="case-cross"></span>':'')+'<span class="nameplate"><strong>'+categoryLabel(i)+'</strong><small>'+money(totals.find(item=>item.i===i)?.total || 0)+'</small>'+(leaders.includes(i)?'<small class="leader-label">Виновный за всё дело</small>':'')+'</span></button>').join('');
+function suspectCards(visible,totals,marked,active=true,leaders=[],weeksBySuspect=null) {
+  return visible.map(i => '<button data-category="'+i+'" class="portrait-card '+(marked.includes(i)?'suspect ':'')+(active && first===i?'selected ':'')+(leaders.includes(i)?'case-leader':'')+'" style="--tilt:'+[-2,1.8,-1.3,1.8,-2,2][i%6]+'deg" data-action="'+(active?'portrait':'archive-portrait')+':'+i+'"><span class="portrait-frame">'+portrait(i)+((active || weeksBySuspect) && marked.includes(i)?'<span class="suspect-handwriting"><span class="suspect-handwriting-title">'+(portraitChoices.female.includes(portraitSlot(i))?'Подозреваемая':'Подозреваемый')+'</span>'+(weeksBySuspect?'<span class="suspect-weeks">Недели: '+weeksBySuspect[i].join(', ')+'</span>':'')+'</span>':'')+'</span>'+(leaders.includes(i)?'<span aria-hidden="true" class="case-cross"></span>':'')+'<span class="nameplate"><strong>'+categoryLabel(i)+'</strong><small>'+money(totals.find(item=>item.i===i)?.total || 0)+'</small>'+(leaders.includes(i)?'<small class="leader-label">'+(portraitChoices.female.includes(portraitSlot(i))?'Виновная':'Виновный')+' за всё дело</small>':'')+'</span></button>').join('');
 }
 function board() {
   const sorting = state.boardSort?.enabled;
   const allCase = sorting && state.boardSort?.period === 'case';
   const totals = ranks(allCase ? state.entries.filter(e=>e.week>=state.start && e.week<=state.week) : rows());
-  const marked = suspectIds(state.version?.cats ?? state.version?.cat);
-  let order = categories.map((_,i)=>i);
+  const marked = eligibleSuspects(state.version?.cats ?? state.version?.cat);
+  let order = categoryIndices();
   const manual = !!state.boardSort?.manual && !sorting;
   if(manual && Array.isArray(state.boardOrder)) {
-    const saved=[...new Set(state.boardOrder.filter(i=>Number.isInteger(i) && i>=0 && i<categories.length))];
+    const saved=[...new Set(state.boardOrder.filter(i=>Number.isInteger(i) && i>=0 && i<categories.length && categoryVisible(i)))];
     order=[...saved,...order.filter(i=>!saved.includes(i))];
   }
   if(sorting) {
     const amounts = new Map(totals.map(item=>[item.i,item.total]));
     order.sort((a,b)=>(amounts.get(b) ?? 0)-(amounts.get(a) ?? 0) || a-b);
   }
-  const visible = order.filter((i,pos)=>showAll || manual || (sorting ? pos<6 : i<6) || i>=defaultCategories.length || marked.includes(i));
+  const visible = order.filter((i,pos)=>showAll || manual || pos<6 || i>=defaultCategories.length || marked.includes(i));
   const cards = suspectCards(visible,totals,marked);
   return '<section class="board"><div class="section-head"><h2>Доска подозреваемых</h2><div class="actions board-actions">'+button('+ Подозреваемый','new-suspect','outline')+button(editing?'Готово':'Редактировать связи','edit','quiet')+'</div></div>'+(sorting?'<p class="board-note">Расходы '+(allCase?'за всё дело':'за текущую неделю')+' · от большей суммы к меньшей</p>':manual?'<p class="board-note">Перетащите портрет на место другого, чтобы изменить порядок.</p>':'')+'<div class="wall current-wall'+(manual && !editing?' manual-order':'')+'">'+cards+'</div><div class="board-note row"><span>'+(editing?(first===null?'Выберите два портрета или нажмите на нитку':'Выберите второй портрет'):(marked.length?'Под подозрением · '+marked.map(categoryLabel).join(', '):'Неделя '+(state.week-state.start+1)+' в деле'))+'</span>'+(manual?'':button(showAll?'Свернуть':'Все категории','expand','quiet'))+'</div></section>';
 }
-function drawThreads() {
-  const wall = $('.wall');
+function drawThreads(wall = $('.wall')) {
   if (!wall) return;
   wall.querySelector('.threads')?.remove();
   const bounds = wall.getBoundingClientRect();
@@ -231,6 +239,9 @@ function casePage() {
 function options(values, selected) {
   return values.map((value,i)=>'<option value="'+i+'"'+(i===selected?' selected':'')+'>'+escape(value)+'</option>').join('');
 }
+function categoryOptions(selected) {
+  return categoryIndices().map(i=>'<option value="'+i+'"'+(i===selected?' selected':'')+'>'+categoryLabel(i)+'</option>').join('');
+}
 function chartColumns(columns,selected,action,grouped=false) {
   const max=Math.max(1,...columns.flatMap(column=>[column.expense,column.income ?? 0]));
   const legend=grouped?'<div class="chart-legend"><span>Расходы</span><span>Доходы</span></div>':'';
@@ -284,12 +295,16 @@ function accountIcon(art) {
 function accountBadge(index) {
   return '<span class="account-badge">'+accountIcon(accounts[index].art)+accountLabel(index)+'</span>';
 }
-function accountChoices(name,label,selected,choices=accounts,totals=null) {
-  const tiles=choices.map(({name:title,art},i)=>'<label class="account-choice account-tone-'+accountTone(art)+'"><input type="radio" name="'+name+'" value="'+i+'"'+(i===selected?' checked':'')+'><span class="account-choice-face">'+accountIcon(art)+'<span>'+escape(title)+'</span>'+(totals?'<strong class="account-choice-balance">'+money(totals[i])+'</strong>':'')+'</span></label>').join('');
+function accountChoices(name,label,selected,choices=accounts,totals=choices===accounts?balances():null) {
+  if(choices===accounts && !accountVisible(selected)) {
+    const available=accountIndices();
+    selected=(name==='to'?available[1]:available[0]) ?? available[0];
+  }
+  const tiles=choices.map(({name:title,art},i)=>choices===accounts && !accountVisible(i)?'':'<label class="account-choice account-tone-'+accountTone(art)+'"><input type="radio" name="'+name+'" value="'+i+'"'+(i===selected?' checked':'')+'><span class="account-choice-face">'+accountIcon(art)+'<span>'+escape(title)+'</span>'+(totals?'<strong class="account-choice-balance">'+money(totals[i])+'</strong>':'')+'</span></label>').join('');
   return '<fieldset class="account-picker"><legend>'+label+'</legend><div class="account-choices">'+tiles+'</div></fieldset>';
 }
 function accountCards(totals) {
-  const cards=accounts.map(({art},i)=>'<div class="account-tile"><button type="button" class="account-card account-tone-'+accountTone(art)+'" aria-pressed="'+(accountFilter===i)+'" data-action="account:'+i+'">'+accountIcon(art)+'<span>'+accountLabel(i)+'</span><strong>'+money(totals[i])+'</strong></button><button type="button" class="account-edit" data-action="edit-account:'+i+'" aria-label="Редактировать счёт '+accountLabel(i)+'">Изменить</button><button type="button" class="quiet account-report" data-action="export-account:'+i+'" aria-label="Доклад по счёту '+accountLabel(i)+'">Доклад</button></div>').join('');
+  const cards=accounts.map(({art},i)=>!accountVisible(i)?'':'<div class="account-tile"><button type="button" class="account-card account-tone-'+accountTone(art)+'" aria-pressed="'+(accountFilter===i)+'" data-action="account:'+i+'">'+accountIcon(art)+'<span>'+accountLabel(i)+'</span><strong>'+money(totals[i])+'</strong></button><button type="button" class="account-edit" data-action="edit-account:'+i+'" aria-label="Редактировать счёт '+accountLabel(i)+'">Изменить</button><button type="button" class="quiet account-report" data-action="export-account:'+i+'" aria-label="Доклад по счёту '+accountLabel(i)+'">Доклад</button></div>').join('');
   return '<div class="row account-tools"><button class="quiet account-reset" type="button" aria-pressed="'+(accountFilter<0)+'" data-action="account:-1">Все счета</button>'+button('+ Новый счёт','add-account','outline')+button('Доклад по всем счетам','export-budget','outline')+'</div><div class="account-cards">'+cards+'</div>';
 }
 function operationRow(entry,title,details,value,action,style='') {
@@ -389,32 +404,53 @@ function archiveTotals(item) {
 function topCategories(totals) {
   return totals.filter(entry=>entry.total===totals[0]?.total);
 }
+function caseAssessment(totals) {
+  const top=topCategories(totals);
+  const unresolved=top.some(entry=>entry.i===state.unknownSuspect);
+  return {top,unresolved,leaders:unresolved?[]:top.map(entry=>entry.i)};
+}
+const coldCaseText='Не удалось найти виновного, дело отправлено в отдел «Висяки».';
+function archiveSuspectWeeks(item) {
+  const start=item.start ?? item.reports[0].week, result={};
+  for(const record of item.reports) {
+    for(const i of eligibleSuspects(record.version)) (result[i] ??= new Set()).add(record.week-start+1);
+  }
+  if(item.finalSuspects!==undefined) {
+    const last=item.reports.at(-1);
+    for(const i of eligibleSuspects(item.finalSuspects)) (result[i] ??= new Set()).add(last.week-start+1);
+  } else if(!item.autoClosed && Number.isInteger(item.culprit) && eligibleSuspects([item.culprit]).length) {
+    (result[item.culprit] ??= new Set()).add(item.reports.at(-1).week-start+1);
+  }
+  return Object.fromEntries(Object.entries(result).map(([i,weeks])=>[i,[...weeks].sort((a,b)=>a-b)]));
+}
 function archivePage() {
   const item=activeArchive();
   if(item) return archivedCasePage(item);
   const cards=state.archive.map((item,i)=>{
-    const top=topCategories(archiveTotals(item));
-    const subjects=[...new Set([...top.map(entry=>entry.i),...suspectIds(item.reports.at(-1).version),item.culprit])].slice(0,4);
-    return '<a class="archive-card" href="#archive/'+i+'"><div class="archive-preview">'+subjects.map(cat=>'<div class="archive-photo">'+portrait(cat)+'</div>').join('')+'</div><div class="archive-info"><h2>'+caseTitle(item.number,item.start ?? item.reports[0].week)+'</h2><p class="muted">'+(top.length?'Виновный за всё дело · '+top.map(entry=>categoryLabel(entry.i)).join(', '):'Расходов в деле нет')+'</p><strong>'+money(item.total)+'</strong><span>Открыть дело ↗</span></div></a>';
+    const {top,unresolved}=caseAssessment(archiveTotals(item));
+    const subjects=[...new Set([...top.map(entry=>entry.i),...eligibleSuspects(item.finalSuspects ?? item.reports.at(-1).version),...(item.finalSuspects===undefined && Number.isInteger(item.culprit) && item.culprit!==state.unknownSuspect?[item.culprit]:[])])].slice(0,4);
+    return '<a class="archive-card" href="#archive/'+i+'"><div class="archive-preview">'+subjects.map(cat=>'<div class="archive-photo">'+portrait(cat)+'</div>').join('')+'</div><div class="archive-info"><h2>'+caseTitle(item.number,item.start ?? item.reports[0].week)+'</h2><p class="'+(unresolved?'cold-case-status':'muted')+'">'+(unresolved?coldCaseText:top.length?'Виновный за всё дело · '+top.map(entry=>categoryLabel(entry.i)).join(', '):'Расходов в деле нет')+'</p><strong>'+money(item.total)+'</strong><span>Открыть дело ↗</span></div></a>';
   });
   return '<div class="intro"><div><h1>Архив</h1><p class="muted">Закрытые расследования</p></div>'+(cards.length?button('Сделать доклад капитану','export-archive','primary'):'')+'</div>'+(cards.length?'<div class="archive-grid">'+cards.join('')+'</div>':panel('Закрытых дел пока нет','<p>Закрытые дела появятся здесь после воскресного отчёта.</p>'));
 }
 function archivedCasePage(item) {
   const last=item.reports.at(-1);
   const start=item.start ?? item.reports[0].week;
-  const marked=suspectIds(last.version);
+  const lastMarked=eligibleSuspects(item.finalSuspects ?? last.version);
+  const weeksBySuspect=archiveSuspectWeeks(item);
+  const marked=Object.keys(weeksBySuspect).map(Number);
   const totals=archiveTotals(item);
-  const top=topCategories(totals);
-  const leaders=top.map(entry=>entry.i);
-  const recorded=Array.from({length:item.categoryCount ?? defaultCategories.length},(_,i)=>i);
-  const visible=[...new Set([...recorded,...totals.map(entry=>entry.i),...marked,item.culprit,...item.links.flatMap(link=>[link.a,link.b])])];
-  const board='<section class="board"><div class="section-head"><h2>Сохранённая доска</h2><span class="muted">Суммы за всё дело</span></div><div class="wall">'+suspectCards(visible,totals,marked,false,leaders)+'</div><div class="board-note archive-legend"><span>Бордовый круг — подозреваемые последней недели</span><span>Красный крест — виновный за всё дело</span></div></section>';
+  const {top,unresolved,leaders}=caseAssessment(totals);
+  const recorded=Array.from({length:item.categoryCount ?? defaultCategories.length},(_,i)=>i).filter(categoryVisible);
+  const visible=[...new Set([...recorded,...totals.map(entry=>entry.i),...marked,...(Number.isInteger(item.culprit)?[item.culprit]:[]),...item.links.flatMap(link=>[link.a,link.b])])];
+  const board='<section class="board"><div class="section-head"><h2>Сохранённая доска</h2><span class="muted">Суммы за всё дело</span></div><div class="wall archived-wall">'+suspectCards(visible,totals,marked,false,leaders,weeksBySuspect)+'</div><div class="board-note archive-legend"><span>Надпись — недели, когда портрет был под подозрением; отсчёт с начала дела</span><span>Красный крест — виновный за всё дело</span></div></section>';
   const reports=item.reports.slice().reverse().map((record,i)=>'<details class="archive-week"'+(i===0?' open':'')+'><summary>'+weekLabel(record.week)+'</summary>'+renderReport(record)+'</details>').join('');
   const notes=item.links.map(link=>'<div class="row"><div><strong>'+categoryLabel(link.a)+' ↔ '+categoryLabel(link.b)+'</strong>'+(link.note?'<small>'+escape(link.note)+'</small>':'')+'</div></div>').join('');
-  const outcome=top.length?'Виновный за всё дело · '+top.map(entry=>categoryLabel(entry.i)).join(', ')+' · '+money(top[0].total):'Расходов в деле нет';
-  const decision=leaders.includes(item.culprit)?'':'<p class="muted">Решение детектива · '+categoryLabel(item.culprit)+'</p>';
-  const score=last.result===true?'<p class="case-score"><strong>Подозреваемый заключён под стражу, дело передано в суд.</strong></p>':last.result===false?'<p class="case-score"><strong>Подозреваемый не пойман.</strong></p>':marked.length?'<p class="muted">Недостаточно данных, чтобы проверить версию последней недели.</p>':'<p class="muted">В последнюю неделю подозреваемые не выбраны.</p>';
-  return '<div class="intro"><div><a class="quiet" href="#archive">← Все дела</a><h1 class="archive-title">'+caseTitle(item.number,start)+'</h1><p class="muted">'+outcome+'</p>'+decision+'</div>'+button('Сделать доклад капитану','export-case','primary')+'</div><div class="columns">'+board+'<div class="stack">'+panel('Твои версии',score+reports)+(notes?panel('Связи',notes):'')+'</div></div>'+caseAnalytics(start,last.week,archiveEntries(item));
+  const outcome=unresolved?coldCaseText:top.length?'Виновный за всё дело · '+top.map(entry=>categoryLabel(entry.i)).join(', ')+' · '+money(top[0].total):'Расходов в деле нет';
+  const decision=item.finalSuspects!==undefined?(lastMarked.length?'<p class="muted">Версия детектива · '+lastMarked.map(categoryLabel).join(', ')+'</p>':''):(!Number.isInteger(item.culprit) || item.culprit===state.unknownSuspect || leaders.includes(item.culprit)?'':'<p class="muted">Решение детектива · '+categoryLabel(item.culprit)+'</p>');
+  const lastResult=weeklyResult(last);
+  const score=unresolved?'<p class="case-score cold-case-status"><strong>'+coldCaseText+'</strong></p>':lastResult===true?'<p class="case-score"><strong>Подозреваемый заключён под стражу, дело передано в суд.</strong></p>':lastResult===false?'<p class="case-score"><strong>Подозреваемый не пойман.</strong></p>':lastMarked.length?'<p class="muted">Недостаточно данных, чтобы проверить версию последней недели.</p>':'<p class="muted">В последнюю неделю подозреваемые не выбраны.</p>';
+  return '<div class="intro"><div><a class="quiet" href="#archive">← Все дела</a><h1 class="archive-title">'+caseTitle(item.number,start)+'</h1><p class="'+(unresolved?'cold-case-status':'muted')+'">'+outcome+'</p>'+decision+'</div>'+button('Сделать доклад капитану','export-case','primary')+'</div><div class="columns">'+board+'<div class="stack">'+panel('Твои версии',score+reports)+(notes?panel('Связи',notes):'')+'</div></div>'+caseAnalytics(start,last.week,archiveEntries(item));
 }
 function blankProfile() {
   const week=calendarPosition(currentDateTime().date).week;
@@ -497,7 +533,7 @@ function amountField(label,entry) {
 }
 function add(index=null) {
   const original=state.entries[index];
-  open(original?'Редактировать расход':'Добавить улику','<form class="form">'+amountField('Сумма, ₽',original)+field('cat','Подозреваемый','<select NAME>'+options(categories,original?.cat ?? 1)+'</select>')+accountChoices('account','Счёт оплаты',original?.account ?? state.last)+operationDateFields(original?original.time ?? '':state.lastExpenseTime ?? '',original)+noteField(original?.note,'Например, кофе по дороге на работу')+submit(original?'Сохранить изменения':'Сохранить улику')+'</form>',data=>{
+  open(original?'Редактировать расход':'Добавить улику','<form class="form">'+amountField('Сумма, ₽',original)+field('cat','Подозреваемый','<select NAME>'+categoryOptions(original?.cat ?? (categoryVisible(1)?1:categoryIndices()[0]))+'</select>')+accountChoices('account','Счёт оплаты',original?.account ?? state.last)+operationDateFields(original?original.time ?? '':state.lastExpenseTime ?? '',original)+noteField(original?.note,'Например, кофе по дороге на работу')+submit(original?'Сохранить изменения':'Сохранить улику')+'</form>',data=>{
     const account=Number(data.get('account'));
     const timing=operationTiming(data,original);
     freezeExistingArchives();
@@ -521,7 +557,7 @@ function accountEditor(index=null) {
   const typeField=original?'':accountChoices('type','Тип счёта',0,accountTypes);
   open(title,'<form class="form">'+nameField+typeField+amountField+iconField+submit(original?'Сохранить счёт':'Создать счёт')+'</form>',(data,form)=>{
     const name=data.get('name').trim();
-    if(!name || accounts.some((account,i)=>i!==index && account.name.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru'))){
+    if(!name || accounts.some((account,i)=>i!==index && accountVisible(i) && account.name.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru'))){
       form.elements.name.setCustomValidity(name?'Счёт с таким названием уже есть.':'Введи название счёта.');
       form.elements.name.reportValidity();
       return;
@@ -534,7 +570,7 @@ function accountEditor(index=null) {
         const now=currentDateTime();
         (state.accountAdjustments ??= []).push({...calendarPosition(now.date),time:now.time,order:nextOperationOrder(),account:index,amount:difference});
       }
-      if(index<defaultAccounts.length) (state.accountOverrides ??= {})[index]={name,art};
+      if(index<defaultAccounts.length) (state.accountOverrides ??= {})[index]={...state.accountOverrides?.[index],name,art};
       else state.customAccounts[index-defaultAccounts.length]=updated;
       accounts[index]=updated;
     }else{
@@ -621,7 +657,7 @@ function transferFeeIndex(entry) {
   if(entry.order!==undefined) return state.entries.findIndex(fee=>fee.transferFee && fee.order===entry.order);
   const transfers=state.transfers.filter(item=>item.order===undefined && item.week===entry.week && item.day===entry.day && item.from===entry.from);
   if(transfers.length!==1) return -1;
-  const candidates=state.entries.map((fee,i)=>({fee,i})).filter(({fee})=>fee.order===undefined && fee.cat===4 &&
+  const candidates=state.entries.map((fee,i)=>({fee,i})).filter(({fee})=>fee.order===undefined && fee.cat===(categoryVisible(4)?4:state.unknownSuspect) &&
     fee.note==='Комиссия за перевод' && fee.week===entry.week && fee.day===entry.day && fee.account===entry.from);
   return candidates.length===1 ? candidates[0].i : -1;
 }
@@ -654,7 +690,7 @@ function transfer(index=null) {
     freezeExistingArchives();
     saveEntry(state.transfers,index,{...timing,from,to,amount,fee});
     if(feeIndex>=0) state.entries.splice(feeIndex,1);
-    if(fee>0) state.entries.push({...timing,cat:4,account:from,amount:fee,note:'Комиссия за перевод',transferFee:true});
+    if(fee>0) state.entries.push({...timing,cat:categoryVisible(4)?4:state.unknownSuspect,account:from,amount:fee,note:'Комиссия за перевод',transferFee:true});
     updateEarlierReports([original?.week,timing.week]);
     commit(original?'Перевод обновлён':'Перевод записан');
   });
@@ -686,7 +722,7 @@ function suspectEditor(index=null) {
   const filters=field('gender','Портрет','<select NAME aria-label="Группа портретов"><option value="any">Все портреты</option><option value="female">Женские</option><option value="male">Мужские</option></select>');
   open(current?'Редактировать подозреваемого':'Добавить подозреваемого','<form class="form">'+field('name','Название категории','<input NAME required maxlength="46" autofocus placeholder="Например, Подписки" value="'+escape(current ?? '')+'">')+filters+'<div class="row"><div id="portrait-preview" class="picker-preview"></div><button type="button" class="outline" id="random-portrait">Случайный портрет</button></div><details id="portrait-picker"><summary>Выбрать вручную</summary><div class="version-grid portrait-picker-grid" role="group" aria-label="Галерея портретов"></div></details>'+submit(current?'Сохранить изменения':'Добавить подозреваемого')+'</form>',(data,form)=>{
     const name=data.get('name').trim();
-    if(!name || categories.some((category,i)=>i!==index && category.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru'))){
+    if(!name || categories.some((category,i)=>i!==index && categoryVisible(i) && category.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru'))){
       form.elements.name.setCustomValidity(name?'Такая категория уже есть.':'Введи название категории.');
       form.elements.name.reportValidity();
       return;
@@ -731,12 +767,66 @@ function dossier(i,archived=null) {
   const end=archived ? archived.reports.at(-1).week : state.week;
   const entries=archived?archiveEntries(archived):state.entries;
   const list=entries.filter(e=>e.week>=start && e.week<=end && e.cat===i).sort(byNewest);
-  open(categoryLabel(i),'<div class="dossier-frame">'+portrait(i)+'<strong>'+categoryLabel(i)+'</strong></div><div class="totals">'+metric('За неделю',sum(list.filter(e=>e.week===end)))+metric('За всё дело',sum(list))+'</div><div class="stack">'+(list.map(transaction).join('')||'<p class="muted">Улик пока нет.</p>')+'</div>'+(archived?'':'<div class="actions">'+button('Редактировать','edit-suspect:'+i)+'</div>'));
+  open(categoryLabel(i),'<div class="dossier-frame">'+portrait(i)+'<strong>'+categoryLabel(i)+'</strong></div><div class="totals">'+metric('За неделю',sum(list.filter(e=>e.week===end)))+metric('За всё дело',sum(list))+'</div><div class="stack">'+(list.map(transaction).join('')||'<p class="muted">Улик пока нет.</p>')+'</div>'+(archived || i===state.unknownSuspect?'':'<div class="actions">'+button('Удалить','delete-suspect:'+i,'outline danger')+button('Редактировать','edit-suspect:'+i)+'</div>'));
+}
+function confirmDeleteSuspect(index) {
+  if(!categoryVisible(index) || index===state.unknownSuspect)return;
+  open('Удалить подозреваемого?','<p>«'+categoryLabel(index)+'» будет удалён из списка. Все его расходы и связанные записи, включая архивные дела и версии, перейдут к «Неизвестному». Итоги и результаты версий могут измениться.</p><form class="form"><div class="actions"><button type="button" class="outline" data-action="dismiss">Отмена</button><button type="submit" class="primary">Удалить и перенести</button></div></form>',()=>deleteSuspect(index));
+}
+function deleteSuspect(index) {
+  if(!categoryVisible(index) || index===state.unknownSuspect)return;
+  const before=structuredClone(state);
+  try {
+    freezeExistingArchives();
+    let target=state.unknownSuspect;
+    if(!Number.isInteger(target)) {
+      target=categories.findIndex((name,i)=>i!==index && categoryVisible(i) && name.trim().toLocaleLowerCase('ru')==='неизвестный');
+      if(target<0) {
+        target=categories.length;
+        (state.customSuspects ??= []).push({name:'Неизвестный',portrait:32});
+        categories.push('Неизвестный');
+      }
+      state.unknownSuspect=target;
+    }
+    const remap=i=>i===index?target:i;
+    const versions=value=>[...new Set(suspectIds(value).map(remap).filter(i=>i!==target))];
+    const moveEntries=entries=>entries.forEach(entry=>{entry.cat=remap(entry.cat);});
+    const moveLinks=links=>links.forEach(link=>{link.a=remap(link.a);link.b=remap(link.b);});
+    const refreshReport=(record,entries)=>{
+      const version=versions(record.version),list=ranks(entries.filter(entry=>entry.week===record.week));
+      const leaders=list.filter(item=>item.total===list[0]?.total);
+      return {...record,version,list,leaders,result:version.length && leaders.length?leaders.some(item=>version.includes(item.i)):null};
+    };
+    moveEntries(state.entries);
+    moveLinks(state.links);
+    if(state.version) {
+      state.version.cats=versions(state.version.cats ?? state.version.cat);
+      delete state.version.cat;
+    }
+    state.history=state.history.map(record=>refreshReport(record,state.entries));
+    for(const item of state.archive) {
+      moveEntries(item.entries);
+      moveLinks(item.links);
+      item.culprit=remap(item.culprit);
+      if(item.culprit===target)item.culprit=null;
+      if(item.finalSuspects!==undefined)item.finalSuspects=versions(item.finalSuspects);
+      item.reports=item.reports.map(record=>refreshReport(record,item.entries));
+    }
+    (state.deletedSuspects ??= []).push(index);
+    if(Array.isArray(state.boardOrder))state.boardOrder=state.boardOrder.filter(i=>i!==index);
+    first=null;editing=false;
+    commit('Данные перенесены к «Неизвестному»');
+  } catch(error) {
+    state=before;
+    categories.splice(0,categories.length,...defaultCategories.map((name,i)=>state.suspectOverrides?.[i]?.name ?? name),...(state.customSuspects ?? []).map(suspect=>suspect.name));
+    console.error(error);
+    flash('Не удалось перенести данные. Подозреваемый не удалён.');
+  }
 }
 function linkEditor(index, a, b) {
   const existing = state.links[index];
   const link = existing || {a,b,note:''};
-  open(existing?'Изменить связь':'Связать подозреваемых','<form class="form">'+field('a','Первый подозреваемый','<select NAME>'+options(categories,link.a)+'</select>')+field('b','Второй подозреваемый','<select NAME>'+options(categories,link.b)+'</select>')+field('note','Заметка','<input NAME maxlength="120" value="'+escape(link.note)+'">')+'<div class="actions">'+(existing?'<button type="button" class="quiet" data-action="unlink:'+index+'">Удалить нитку</button>':'')+'<button class="primary">Сохранить связь</button></div></form>',(data,form)=>{
+  open(existing?'Изменить связь':'Связать подозреваемых','<form class="form">'+field('a','Первый подозреваемый','<select NAME>'+categoryOptions(link.a)+'</select>')+field('b','Второй подозреваемый','<select NAME>'+categoryOptions(link.b)+'</select>')+field('note','Заметка','<input NAME maxlength="120" value="'+escape(link.note)+'">')+'<div class="actions">'+(existing?'<button type="button" class="quiet" data-action="unlink:'+index+'">Удалить нитку</button>':'')+'<button class="primary">Сохранить связь</button></div></form>',(data,form)=>{
     const a=Number(data.get('a')), b=Number(data.get('b'));
     if(a===b){form.elements.b.setCustomValidity('Выберите другого подозреваемого.');form.elements.b.reportValidity();return;}
     const newLink={a,b,note:data.get('note').trim()};
@@ -748,15 +838,22 @@ function linkEditor(index, a, b) {
 function reportData(week=state.week,selected=state.version?.week===week ? state.version.cats ?? state.version.cat : []) {
   const list=ranks(rows(week));
   const leaders=list.filter(item=>item.total===list[0]?.total);
-  const version=suspectIds(selected);
+  const version=eligibleSuspects(selected);
   const result=version.length && leaders.length ? leaders.some(item=>version.includes(item.i)) : null;
   return {week,list,leaders,version,result};
 }
+function weeklyResult(record) {
+  const version=eligibleSuspects(record.version);
+  return version.length && record.leaders.length?record.leaders.some(item=>version.includes(item.i)):null;
+}
 function renderReport(record) {
-  const {week,leaders,result,list}=record;
-  const version=suspectIds(record.version);
+  const {week,leaders,list}=record;
+  const result=weeklyResult(record);
+  const version=eligibleSuspects(record.version);
   const hits=leaders.filter(item=>version.includes(item.i));
-  return '<p class="muted">'+weekLabel(week)+'</p>'+(version.length?'<div class="report-result '+(result===true?'report-result-success':result===false?'report-result-miss':'report-result-neutral')+'"><strong>'+(result===null?'Нет данных для проверки':result?'<span class="report-result-icon" aria-hidden="true">✓</span> Версия подтвердилась':'<span class="report-result-icon" aria-hidden="true">✕</span> Версия не подтвердилась')+'</strong><p>Твоя версия · '+version.map(categoryLabel).join(', ')+'</p>'+(hits.length?'<p>Совпадение · '+hits.map(item=>categoryLabel(item.i)).join(', ')+'</p>':'')+'</div>':'')+(leaders.length?'<p><strong>Больше всего ушло на '+leaders.map(l=>categoryLabel(l.i)).join(' и ')+' · '+money(leaders[0].total)+'</strong></p>':'')+'<section class="panel"><div class="panel-body">'+rankList(list)+'</div></section>';
+  const hitIds=new Set(hits.map(item=>item.i));
+  const matchLabel=i=>'<span class="report-match">'+categoryLabel(i)+'</span>';
+  return '<p class="muted">'+weekLabel(week)+'</p>'+(version.length?'<div class="report-result '+(result===true?'report-result-success':result===false?'report-result-miss':'report-result-neutral')+'"><strong>'+(result===null?'Нет данных для проверки':result?'<span class="report-result-icon" aria-hidden="true">✓</span> Версия подтвердилась':'<span class="report-result-icon" aria-hidden="true">✕</span> Версия не подтвердилась')+'</strong><p>Твоя версия · '+version.map(i=>hitIds.has(i)?matchLabel(i):categoryLabel(i)).join(', ')+'</p>'+(hits.length?'<p>Совпадение · '+hits.map(item=>matchLabel(item.i)).join(', ')+'</p>':'')+'</div>':'')+(leaders.length?'<p><strong>Больше всего ушло на '+leaders.map(l=>categoryLabel(l.i)).join(' и ')+' · '+money(leaders[0].total)+'</strong></p>':'')+'<section class="panel"><div class="panel-body">'+rankList(list)+'</div></section>';
 }
 function decisionAllowed() {
   const now=new Date();
@@ -778,15 +875,15 @@ function advance() {
 function suspectPicker(marked, single=false) {
   const type=single?'radio':'checkbox', field=single?'culprit':'version';
   const week=rows(),all=state.entries.filter(entry=>entry.week>=state.start && entry.week<=state.week);
-  const cards=categories.map((name,i)=>'<label class="version-card"><input type="'+type+'" name="'+field+'" value="'+i+'"'+(marked.includes(i)?' checked':'')+'><span>'+portrait(i)+'<strong>'+escape(name)+'</strong><span class="suspect-amounts"><span>Неделя: '+money(sum(week.filter(entry=>entry.cat===i)))+'</span><span>Дело: '+money(sum(all.filter(entry=>entry.cat===i)))+'</span></span></span></label>').join('');
+  const cards=selectableSuspects().map(i=>'<label class="version-card"><input type="'+type+'" name="'+field+'" value="'+i+'"'+(marked.includes(i)?' checked':'')+'><span>'+portrait(i)+'<strong>'+categoryLabel(i)+'</strong><span class="suspect-amounts"><span>Неделя: '+money(sum(week.filter(entry=>entry.cat===i)))+'</span><span>Дело: '+money(sum(all.filter(entry=>entry.cat===i)))+'</span></span></span></label>').join('');
   return '<div class="version-grid compact-suspects" role="group" aria-label="Подозреваемые">'+cards+'</div>';
 }
 function continueCase() {
   if(!decisionAllowed()){report();return;}
-  const marked = suspectIds(state.version?.cats ?? state.version?.cat);
-  open('Версия на следующую неделю','<p>Отметь до трёх подозреваемых. Чтобы продолжить без версии, оставь портреты без отметок.</p><form class="form">'+suspectPicker(marked)+'<div class="row"><p class="muted" id="version-count" role="status"></p><button class="quiet" type="button" id="clear-version">Снять отметки</button></div>'+submit('Продолжить расследование')+'</form>',data=>{
+  const marked = eligibleSuspects(state.version?.cats ?? state.version?.cat);
+  open('Версия на следующую неделю','<p>Отметь до трёх подозреваемых. Чтобы продолжить без версии, оставь портреты без отметок.</p><form class="form">'+suspectPicker(marked)+'<div class="row"><p class="muted" id="version-count" role="status"></p><button class="quiet" type="button" id="clear-version">Снять отметки</button></div><div class="actions"><button class="outline" type="button" data-action="back-to-week-report">Назад</button><button class="primary" type="submit">Продолжить расследование</button></div></form>',data=>{
     if(!decisionAllowed()){report();return;}
-    const cats=data.getAll('version').map(Number).slice(0,MAX_SUSPECTS);
+    const cats=eligibleSuspects(data.getAll('version').map(Number)).slice(0,MAX_SUSPECTS);
     advance(); state.version=cats.length?{cats,week:state.week}:null;
     if(!state.demoAdded){state.entries.push(...seed(nextSample,state.week));state.demoAdded=true;}
     showAll=cats.some(cat=>cat>=6);
@@ -805,19 +902,44 @@ function continueCase() {
   $('#clear-version').addEventListener('click',()=>{
     for(const choice of choices) choice.checked=false;
     updateChoices();
-    choices[0].focus();
+    choices[0]?.focus();
   });
   updateChoices();
 }
 function closeCase() {
   if(!decisionAllowed()){report();return;}
-  open('Закрыть дело','<p>Кого считаешь виновным?</p><form class="form">'+suspectPicker([reportData().leaders[0]?.i??0],true)+submit('Закрыть дело')+'</form>',data=>{
+  if(!selectableSuspects().length){closeCasePreview([]);return;}
+  if(state.week===state.start && state.history.length===0) {
+    open('Закрыть дело','<p>Кого считаешь виновным? Выбери подозреваемого до просмотра итоговой доски.</p><form class="form">'+suspectPicker([],true)+'<div class="actions"><button class="outline" type="button" data-action="back-to-week-report">Назад</button><button class="primary" type="submit">Посмотреть итог дела</button></div></form>',(data,form)=>{
+      const selected=data.get('culprit');
+      if(selected===null){const firstChoice=form.querySelector('[name="culprit"]');firstChoice?.setCustomValidity('Выбери подозреваемого.');firstChoice?.reportValidity();return;}
+      if(!decisionAllowed()){report();return;}
+      const chosen=Number(selected);
+      if(!selectableSuspects().includes(chosen))return;
+      closeCasePreview([chosen]);
+    });
+    $('#modal form').addEventListener('change',()=>$('#modal form').querySelectorAll('[name="culprit"]').forEach(input=>input.setCustomValidity('')));
+    return;
+  }
+  closeCasePreview(state.version?.week===state.week?eligibleSuspects(state.version.cats ?? state.version.cat):[]);
+}
+function closeCasePreview(marked) {
+  if(!decisionAllowed()){report();return;}
+  marked=eligibleSuspects(marked);
+  const entries=state.entries.filter(e=>e.week>=state.start && e.week<=state.week);
+  const totals=ranks(entries), {top,unresolved,leaders}=caseAssessment(totals);
+  const visible=categoryIndices();
+  const result=unresolved?coldCaseText:leaders.length?(marked.some(i=>leaders.includes(i))?'Твоя версия совпала с виновным за всё дело.':marked.length?'Твоя версия не совпала с виновным за всё дело.':'Версия на эту неделю не выбрана.'):'Расходов в деле нет — виновного определить нельзя.';
+  const leaderLine=unresolved?'<p><strong>Наибольшие расходы:</strong> '+top.map(row=>categoryLabel(row.i)).join(', ')+' · '+money(top[0].total)+'</p>':'<p><strong>Виновный за всё дело:</strong> '+(leaders.length?leaders.map(categoryLabel).join(', ')+' · '+money(totals[0].total):'нет расходов')+'</p>';
+  open('Итог дела','<div class="case-close-preview"><p'+(unresolved?' class="cold-case-status"':'')+'>'+escape(result)+'</p><p><strong>Подозреваемые:</strong> '+(marked.length?marked.map(categoryLabel).join(', '):'не выбраны')+'</p>'+leaderLine+'<section class="board"><div class="section-head"><h2>Итоговая доска</h2><span class="muted">Суммы за всё дело</span></div><div class="wall">'+suspectCards(visible,totals,marked,false,leaders)+'</div><div class="board-note">Бордовый круг — твоя версия · Красный крест — виновный за всё дело</div></section><form class="form">'+submit('Закрыть дело')+'</form></div>',()=>{
     if(!decisionAllowed()){report();return;}
-    state.archive.push({number:state.number,start:state.start,categoryCount:categories.length,culprit:Number(data.get('culprit')),entries:state.entries.filter(e=>e.week>=state.start && e.week<=state.week),total:sum(state.entries.filter(e=>e.week>=state.start && e.week<=state.week)),links:state.links,reports:[...state.history,reportData()]});
+    const record=state.week===state.start?reportData(state.week,marked):reportData();
+    state.archive.push({number:state.number,start:state.start,categoryCount:categories.length,culprit:leaders[0] ?? null,finalSuspects:marked.slice(),entries,total:sum(entries),links:state.links,reports:[...state.history,record]});
     state.week++; state.start=state.week; state.number++; state.history=[]; state.version=null; state.links=[]; first=null; editing=false;
     location.hash='case';
     commit('Дело закрыто. Открыто новое дело');
   });
+  drawThreads($('#modal .wall'));
 }
 document.addEventListener('click',event=>{
   const target=event.target.closest('[data-action]');
@@ -828,12 +950,14 @@ document.addEventListener('click',event=>{
     case 'add':add();break;
     case 'new-suspect':suspectEditor();break;
     case 'edit-suspect':suspectEditor(i);break;
+    case 'delete-suspect':confirmDeleteSuspect(i);break;
     case 'transfer':transfer();break;
     case 'income':addIncome();break;
     case 'add-account':accountEditor();break;
     case 'edit-account':accountEditor(i);break;
     case 'dismiss':modal.close();break;
     case 'continue':continueCase();break;
+    case 'back-to-week-report':report();break;
     case 'closeCase':closeCase();break;
     case 'edit':editing=!editing;first=null;render();break;
     case 'expand':showAll=!showAll;first=null;render();break;

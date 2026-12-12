@@ -36,12 +36,15 @@ function settingsPage() {
   function validData(data) {
     if(!isObject(data) || !int(data.week) || !int(data.start) || data.start>data.week || !int(data.number) || data.number<1) return false;
     if(!optionalList(data.customAccounts,account=>isObject(account) && socialName(account.name,46) && slot(account.art,accountArt.length) && number(account.opening)))return false;
-    if(!optionalList(data.customSuspects,suspect=>isObject(suspect) && socialName(suspect.name,46) && slot(suspect.portrait,32)))return false;
+    if(!optionalList(data.customSuspects,suspect=>isObject(suspect) && socialName(suspect.name,46) && slot(suspect.portrait,33)))return false;
     const validOverrides=(value,count,property,max)=>value===undefined || isObject(value) && Object.entries(value).every(([i,record])=>
       /^\d+$/.test(i) && slot(Number(i),count) && isObject(record) && socialName(record.name,46) && slot(record[property],max));
     if(!validOverrides(data.accountOverrides,defaultAccounts.length,'art',accountArt.length) || !validOverrides(data.suspectOverrides,defaultCategories.length,'portrait',32))return false;
     const accountCount=defaultAccounts.length+(data.customAccounts?.length ?? 0), categoryCount=defaultCategories.length+(data.customSuspects?.length ?? 0);
+    if(!optionalList(data.hiddenAccounts,i=>slot(i,defaultAccounts.length)) || data.hiddenAccounts?.length>=accountCount)return false;
+    if(data.accountOverrides && !Object.values(data.accountOverrides).every(account=>(account.opening===undefined || number(account.opening)) && (account.type===undefined || slot(account.type,accountTypes.length))))return false;
     const validAccount=value=>slot(value,accountCount), validCategory=value=>slot(value,categoryCount);
+    if(!optionalList(data.deletedSuspects,validCategory) || (data.unknownSuspect!==undefined && (!validCategory(data.unknownSuspect) || (data.deletedSuspects ?? []).includes(data.unknownSuspect))))return false;
     const time=value=>value===undefined || value==='' || text(value) && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
     const timed=entry=>isObject(entry) && int(entry.week) && slot(entry.day,7) && number(entry.amount) && time(entry.time) && (entry.order===undefined || int(entry.order));
     const expense=entry=>timed(entry) && validCategory(entry.cat) && validAccount(entry.account) && (entry.note===undefined || text(entry.note));
@@ -62,7 +65,7 @@ function settingsPage() {
       optionalList(data.debts,entry=>isObject(entry) && Object.hasOwn(debtTypes,entry.type) && socialName(entry.name,70)) &&
       optionalList(data.debtMoves,entry=>timed(entry) && slot(entry.debt,data.debts?.length ?? 0) &&
         ['open','pay'].includes(entry.action) && (entry.account===null || validAccount(entry.account))) &&
-      list(data.archive,item=>isObject(item) && int(item.number) && validCategory(item.culprit) && number(item.total) &&
+      list(data.archive,item=>isObject(item) && int(item.number) && (item.culprit===null || validCategory(item.culprit)) && number(item.total) && optionalList(item.finalSuspects,validCategory) &&
         (item.start===undefined || int(item.start)) && (item.categoryCount===undefined || int(item.categoryCount) && item.categoryCount>=0 && item.categoryCount<=categoryCount) &&
         list(item.links,link) && item.reports?.length>0 && list(item.reports,report) && optionalList(item.entries,expense));
   }
@@ -104,18 +107,60 @@ function settingsPage() {
   }
 
   function newProfile() {
-    open('Новый профиль','<p>Начнёшь с пустого бюджета и нового дела.</p><form class="form">'+field('name','Имя профиля','<input NAME required maxlength="46" autofocus>')+submit('Создать профиль')+'</form>',(data,form)=>{
-      const name=data.get('name').trim();
-      if(!name || profileStore.profiles().some(profile=>profile.name.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru'))){
-        form.elements.name.setCustomValidity(name?'Профиль с таким именем уже есть.':'Введи имя профиля.');
-        form.elements.name.reportValidity();
-        return;
+    const draft={name:'',selected:defaultCategories.map((_,i)=>i),accounts:defaultAccounts.map((account,i)=>({name:account.name,art:account.art,type:[0,0,1,2][i],opening:'0'}))};
+    function chooseSuspects() {
+      const cards=defaultCategories.map((name,i)=>'<label class="version-card"><input type="checkbox" name="suspects" value="'+i+'"'+(draft.selected.includes(i)?' checked':'')+'><span>'+portraitImage(i)+'<strong>'+escape(name)+'</strong></span></label>').join('');
+      open('Новый пользователь · подозреваемые','<p>Шаг 1 из 2. Выбери портреты для нового дела. Категорию «Неизвестный» приложение добавит отдельно для переноса расходов.</p><form class="form">'+field('name','Имя пользователя','<input NAME required maxlength="46" value="'+escape(draft.name)+'" autofocus>')+'<div class="wizard-suspect-board"><div class="version-grid compact-suspects" role="group" aria-label="Начальные подозреваемые">'+cards+'</div></div><div class="actions"><button type="button" class="outline" data-action="dismiss">Отмена</button><button type="submit" class="primary">Далее к счетам</button></div></form>',(data,form)=>{
+        const name=data.get('name').trim();
+        if(!name || profileStore.profiles().some(profile=>profile.name.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru'))){
+          form.elements.name.setCustomValidity(name?'Профиль с таким именем уже есть.':'Введи имя пользователя.');
+          form.elements.name.reportValidity();
+          return;
+        }
+        draft.name=name;
+        draft.selected=data.getAll('suspects').map(Number);
+        chooseAccounts();
+      });
+      $('#modal form').elements.name.addEventListener('input',event=>event.target.setCustomValidity(''));
+    }
+    function chooseAccounts() {
+      const rows=draft.accounts.map((account,i)=>{
+        const types=accountTypes.map((type,n)=>'<option value="'+n+'"'+(Number(account.type)===n?' selected':'')+'>'+escape(type.name)+'</option>').join('');
+        const icons=accountArt.map((name,n)=>'<option value="'+n+'"'+(Number(account.art)===n?' selected':'')+'>'+escape(name)+'</option>').join('');
+        return '<section class="wizard-account" data-wizard-account><div class="row"><strong>Счёт '+(i+1)+'</strong><button type="button" class="quiet" data-wizard-remove="'+i+'">Убрать</button></div><label class="field">Название<input name="accountName" maxlength="46" required value="'+escape(account.name)+'"></label><div class="wizard-account-fields"><label class="field">Тип<select name="accountType">'+types+'</select></label><label class="field">Иконка<select name="accountArt">'+icons+'</select></label></div><label class="field">Начальный остаток, ₽<input name="accountOpening" type="number" step="0.01" min="-999999999" max="999999999" required value="'+escape(account.opening)+'"></label></section>';
+      }).join('');
+      open('Новый пользователь · счета','<p>Шаг 2 из 2. Настрой счета: измени название, тип, иконку и начальный остаток или убери ненужные.</p><form class="form"><div class="wizard-accounts">'+rows+'</div><button type="button" class="outline" id="wizard-add-account">+ Добавить счёт</button><p class="muted" id="wizard-account-status" role="status"></p><div class="actions"><button type="button" class="outline" id="wizard-back">Назад</button><button type="submit" class="primary">Создать пользователя</button></div></form>',(data,form)=>{
+        collect(form);
+        const status=$('#wizard-account-status');
+        if(!draft.accounts.length){status.textContent='Добавь хотя бы один счёт.';return;}
+        const names=draft.accounts.map(account=>account.name.trim().toLocaleLowerCase('ru'));
+        if(names.some(name=>!name) || new Set(names).size!==names.length){status.textContent='У каждого счёта должно быть своё непустое название.';return;}
+        const profile=blankProfile();
+        profile.deletedSuspects=defaultCategories.map((_,i)=>i).filter(i=>!draft.selected.includes(i));
+        profile.customSuspects=[{name:'Неизвестный',portrait:32}];
+        profile.unknownSuspect=defaultCategories.length;
+        profile.hiddenAccounts=defaultAccounts.map((_,i)=>i).filter(i=>i>=draft.accounts.length);
+        profile.accountOverrides={};
+        draft.accounts.forEach((account,i)=>{
+          const value={name:account.name.trim(),art:Number(account.art),type:Number(account.type),opening:Number(account.opening)};
+          if(i<defaultAccounts.length)profile.accountOverrides[i]=value;
+          else (profile.customAccounts ??= []).push(value);
+        });
+        try {profileStore.addProfiles([{name:draft.name,theme:'archive',data:profile}]);location.reload();}
+        catch(error){console.error(error);status.textContent='Не удалось создать пользователя. Проверь доступное место.';}
+      });
+      const form=$('#modal form');
+      function collect(source) {
+        draft.accounts=[...source.querySelectorAll('[data-wizard-account]')].map(row=>({name:row.querySelector('[name="accountName"]').value,art:row.querySelector('[name="accountArt"]').value,type:row.querySelector('[name="accountType"]').value,opening:row.querySelector('[name="accountOpening"]').value}));
       }
-      profileStore.addProfiles([{name,theme:'archive',data:blankProfile()}]);
-      location.reload();
-    });
-    const name=$('#modal form').elements.name;
-    name.addEventListener('input',()=>name.setCustomValidity(''));
+      form.addEventListener('click',event=>{
+        const remove=event.target.closest('[data-wizard-remove]');
+        if(remove){collect(form);draft.accounts.splice(Number(remove.dataset.wizardRemove),1);chooseAccounts();}
+        else if(event.target.id==='wizard-add-account'){collect(form);draft.accounts.push({name:'',art:0,type:0,opening:'0'});chooseAccounts();}
+        else if(event.target.id==='wizard-back'){collect(form);chooseSuspects();}
+      });
+    }
+    chooseSuspects();
   }
 
   function confirmClear(all) {

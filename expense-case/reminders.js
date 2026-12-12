@@ -10,7 +10,7 @@ function applyAutoClose(){
  const entries=state.entries.filter(e=>e.week>=state.start && e.week<=ended);
  const totals=ranks(entries);
  const report=reportData(state.week);
- state.archive.push({number:state.number,start:state.start,categoryCount:categories.length,culprit:totals[0]?.i ?? 0,entries,total:sum(entries),links:state.links,reports:[...state.history,report],autoClosed:true});
+ state.archive.push({number:state.number,start:state.start,categoryCount:categories.length,culprit:caseAssessment(totals).leaders[0] ?? null,entries,total:sum(entries),links:state.links,reports:[...state.history,report],autoClosed:true});
  state.week=current;state.start=current;state.number++;state.history=[];state.version=null;state.links=[];
  save();
 }

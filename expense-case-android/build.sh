@@ -10,14 +10,14 @@ if [[ -z "$sdk" ]]; then
 fi
 tools="$sdk/build-tools/35.0.0"
 platform="$sdk/platforms/android-35/android.jar"
-output="${1:-$project/dist/delo-o-rashodah-1.0.1.apk}"
+output="${1:-$project/dist/delo-o-rashodah-0.1.2.apk}"
 output="$(realpath -m "$output")"
 keystore="${EXPENSE_CASE_TEST_KEYSTORE:-$project/.signing/debug.keystore}"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/assets/www/vendor" "$work/classes" "$work/dex" "$(dirname "$output")"
 
-for asset in app.js export-files.js profiles.js settings.js notebook.js reports.js style.css reminders.js portraits.webp portraits-extra.webp portraits-women.webp portraits-men.webp caveat-cyrillic.woff2 caveat-LICENSE.txt; do
+for asset in app.js export-files.js profiles.js settings.js notebook.js reports.js style.css reminders.js portraits.webp portraits-extra.webp portraits-women.webp portraits-men.webp portrait-unknown.png caveat-cyrillic.woff2 caveat-LICENSE.txt; do
   cp "$web/$asset" "$work/assets/www/"
 done
 cp "$web/vendor/"*.js "$web/vendor/"*.txt "$work/assets/www/vendor/"

@@ -249,6 +249,8 @@
 [data-theme=dark] .report-result{background:#4b332c}
 [data-theme=dark] .version-card>span,[data-theme=dark] .portrait-option{background:#ecdbc2}
 [data-theme=dark] .income-amount,[data-theme=dark] .case-score{color:#a7d4b8}
+.cold-case-status,.case-score.cold-case-status{color:#a32938}
+[data-theme=dark] .cold-case-status,[data-theme=dark] .case-score.cold-case-status{color:#ff8790}
 [data-theme=dark] .form-error{color:#f5a0a9}
 [data-theme=dark] .toast{background:#e8d6c3;color:#2a241e}
 @media(max-width:500px){
@@ -298,6 +300,8 @@
 .report-result.report-result-success{background:#f3e0df;border-left-color:#a32436}
 .report-result-icon{display:inline-block;font-size:19px;line-height:1;font-weight:800;margin-right:5px;color:#77716c}
 .report-result-success .report-result-icon{color:#bd1d32}
+.report-result .report-match{color:#1d6b49;font-weight:700}
+[data-theme=dark] .report-result .report-match{color:#a8e8bf}
 [data-theme=dark] .report-result.report-result-miss,[data-theme=dark] .report-result.report-result-neutral{background:#393735;border-left-color:#aaa29b}
 [data-theme=dark] .report-result.report-result-success{background:#523237;border-left-color:#ee6675}
 [data-theme=dark] .report-result-miss .report-result-icon{color:#c4bbb1}
@@ -305,7 +309,18 @@
 .week-export{display:grid;gap:8px;padding:12px;border:1px solid var(--line);border-radius:5px}
 .week-export .actions{justify-content:flex-start;flex-wrap:wrap}
 .field[hidden]{display:none}
-.current-wall .portrait-card.suspect:not(.selected)::after{content:none}
+.current-wall .portrait-card.suspect:not(.selected)::after,.archived-wall .portrait-card.suspect::after{content:none}
 @font-face{font-family:CaseHandwriting;src:url('caveat-cyrillic.woff2') format('woff2');font-weight:700;font-display:swap}
 .portrait-frame{display:block;position:relative;min-width:0;container-type:inline-size}
-.current-wall .suspect-handwriting{position:absolute;z-index:2;right:5%;bottom:25%;white-space:nowrap;pointer-events:none;color:#701e38;opacity:.82;font:700 clamp(10px,16cqw,23px)/1 CaseHandwriting,cursive;letter-spacing:-.03em;transform:rotate(-14deg);transform-origin:right bottom;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;text-decoration-skip-ink:none;-webkit-text-stroke:.35px #000;paint-order:stroke fill;text-shadow:-.4px 0 #000,.4px 0 #000,0 -.4px #000,0 .4px #000}
+.current-wall .suspect-handwriting,.archived-wall .suspect-handwriting{position:absolute;z-index:2;right:5%;bottom:25%;white-space:nowrap;pointer-events:none;color:#701e38;opacity:.82;font:700 clamp(10px,16cqw,23px)/1 CaseHandwriting,cursive;letter-spacing:-.03em;transform:rotate(-14deg);transform-origin:right bottom;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;text-decoration-skip-ink:none;-webkit-text-stroke:.35px #000;paint-order:stroke fill;text-shadow:-.4px 0 #000,.4px 0 #000,0 -.4px #000,0 .4px #000}
+.archived-wall .suspect-handwriting{max-width:90%;bottom:19%;text-align:right;text-decoration:none}
+.archived-wall .suspect-handwriting-title{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:2px}
+.archived-wall .suspect-weeks{display:block;white-space:normal;overflow-wrap:anywhere;background:#f8e9d5ed;color:#17603d;border-radius:2px;padding:2px;font:700 clamp(8px,11cqw,14px)/1.2 var(--sans);letter-spacing:0;text-shadow:none;-webkit-text-stroke:0}
+.case-close-preview{display:grid;gap:12px}
+.case-close-preview .portrait-card{pointer-events:none}
+dialog:has(.case-close-preview){width:min(95vw,760px)}
+.wizard-accounts{display:grid;gap:12px}
+.wizard-suspect-board{padding:16px;background:radial-gradient(ellipse at 42% 33%,#f0e2cc,transparent 71%),repeating-linear-gradient(130deg,#a17a4412 0 1px,transparent 1px 5px),var(--board);border:1px solid var(--line);border-radius:5px}
+.wizard-account{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:5px}
+.wizard-account-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.wizard-account .row{justify-content:space-between}
