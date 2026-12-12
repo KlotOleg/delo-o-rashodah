@@ -18,6 +18,12 @@
 
 ![Итоги недели расследования](docs/screenshots/week.png)
 
+**На экране смартфона**
+
+Снимки сделаны в браузере с размером экрана Pixel 7 и демонстрационными данными.
+
+<img src="docs/screenshots/mobile-case.png" alt="Доска расследования на экране смартфона" width="30%"> <img src="docs/screenshots/mobile-budget.png" alt="Бюджет на экране смартфона" width="30%"> <img src="docs/screenshots/mobile-week.png" alt="Итоги недели на экране смартфона" width="30%">
+
 ## Состав проекта
 
 - `expense-case/` — интерфейс, логика, портреты и библиотеки для докладов. Для просмотра откройте эту папку через локальный HTTP-сервер, например `python3 -m http.server 3000`.
