@@ -70,6 +70,7 @@
 .picker-preview{width:82px;padding:4px;background:#d3bb90;border:1px solid #8c6b4c}
 #portrait-picker>summary{cursor:pointer;color:var(--red);font-weight:600}
 .portrait-picker-grid{margin-top:12px}
+.portrait-group-tabs{display:flex;gap:8px}.portrait-group-tabs button{min-width:92px}.portrait-group-tabs button[aria-selected=true]{background:var(--red);border-color:var(--red);color:#fff}
 .portrait-option{position:relative;padding:4px;background:#f5e8d2;border:1px solid var(--line);border-radius:3px}
 .portrait-option[aria-pressed=true]{border:2px solid var(--red);padding:3px}
 .case-cross{
@@ -208,6 +209,9 @@
 .account-report{position:absolute;bottom:2px;right:7px;font-size:10px;padding:4px 5px}
 .account-tile .account-card{padding-bottom:23px}
 .panel .account-tools{flex-wrap:wrap;justify-content:flex-start;gap:7px 12px}
+.budget-report-button{margin:12px 14px 14px;padding:7px 10px;font-size:12px;min-height:34px}
+.account-tools .outline{padding:6px 9px;min-height:32px;font-size:12px}
+.calculator-shortcut{width:34px;height:34px;min-height:34px;padding:0!important;display:grid;place-items:center;font-size:19px!important}
 .report-format-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .report-format-options button{display:grid;gap:5px;text-align:left;white-space:normal}
 .report-format-options small{color:var(--muted);font-weight:400;line-height:1.35}
@@ -279,11 +283,13 @@
 .task-edit-row{display:flex;align-items:center;gap:6px}
 .task-editor .quiet{justify-self:start}
 .calculator{max-width:330px;width:100%;margin:auto}
+.amount-entry{position:relative;display:grid;gap:7px}.paste-calculation{position:absolute;right:5px;top:27px;justify-self:end;width:30px;height:30px;min-height:30px;padding:0;border-radius:7px;font-size:18px;line-height:1;display:grid;place-items:center}.amount-entry input[name="amount"]{padding-right:42px}
 .calc-display{display:grid;min-height:84px;gap:5px;align-content:space-between;padding:11px 14px;text-align:right;background:var(--paper);border:1px solid var(--line);border-radius:8px;margin-bottom:10px}
 .calc-display small{min-height:15px;color:var(--muted)}
 .calc-display output{font-size:clamp(23px,6vw,35px);line-height:1.1;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .calc-keys{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
 .calc-keys button{min-height:42px}
+.calc-actions{display:flex;justify-content:center;margin-top:10px}.calc-copy-status{min-height:1.5em;text-align:center;margin-top:8px}
 [data-theme=light] .field textarea,[data-theme=light] .task-edit-row input{background:#f8fafc;border-color:#c5cfd7}
 [data-theme=dark] .field textarea,[data-theme=dark] .task-edit-row input{background:#261f1b;border-color:#756559}
 [data-theme=dark] .note-progress.complete{color:#a7d4b8}
@@ -324,3 +330,28 @@ dialog:has(.case-close-preview){width:min(95vw,760px)}
 .wizard-account{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:5px}
 .wizard-account-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .wizard-account .row{justify-content:space-between}
+.notification-digest{display:grid;gap:12px;padding:14px;border:1px solid var(--line);border-radius:6px;min-width:0}
+.notification-digest legend{padding:0 6px;font-weight:700;color:var(--ink)}
+.digest-item{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:5px;min-width:0}
+.digest-item legend{font:700 15px var(--sans)}
+.digest-metrics{display:grid;gap:7px}
+.digest-metrics label,.digest-item>label{display:flex;align-items:center;gap:8px}
+.digest-account-list{display:grid;gap:6px;padding:10px;border:1px dashed var(--line);border-radius:4px}
+.digest-account-list legend{font:600 12px var(--sans);color:var(--muted)}
+.digest-account-list label{display:flex;align-items:center;gap:7px}
+.debt-reminder{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:5px}
+.debt-reminder legend{font-weight:700}
+.debt-reminder>label{display:flex;align-items:center;gap:8px}
+.notification-digest-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(max-width:520px){.notification-digest-fields{grid-template-columns:1fr}}
+.settings-list{display:grid;gap:10px;max-width:920px;margin:0 auto}
+.settings-section>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;cursor:pointer;background:#f9f4e9}
+.settings-section>summary::-webkit-details-marker{display:none}
+.settings-section>summary:after{content:'＋';color:var(--red);font-size:18px;margin-left:auto}
+.settings-section[open]>summary:after{content:'−'}
+.settings-section>summary strong{font:700 19px var(--serif)}
+.settings-section>summary span{color:var(--muted);font-size:12px}
+[data-theme=dark] .settings-section>summary{background:#2b2521;color:var(--ink)}
+[data-theme=dark] .settings-section>summary:hover,[data-theme=dark] .settings-section[open]>summary{background:#38302a}
+.settings-notification{display:flex;align-items:center;justify-content:space-between;gap:12px}
+@media(max-width:520px){.settings-notification{align-items:flex-start;flex-direction:column}}

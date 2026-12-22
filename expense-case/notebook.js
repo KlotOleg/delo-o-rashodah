@@ -85,7 +85,7 @@ function notesPage() {
   function calculator() {
     let entry='0',base=null,operator=null,newEntry=false;
     const buttons=keys.map(([key,label])=>'<button type="button" data-calc-key="'+key+'" class="'+(key==='='?'primary':'outline')+'" aria-label="'+(labels[key] ?? label)+'">'+label+'</button>').join('');
-    open('Калькулятор','<div class="calculator"><div class="calc-display"><small id="calc-expression" aria-hidden="true"></small><output id="calc-result" aria-live="polite">0</output></div><div class="calc-keys">'+buttons+'</div></div>');
+    open('Калькулятор','<div class="calculator"><div class="calc-display"><small id="calc-expression" aria-hidden="true"></small><output id="calc-result" aria-live="polite">0</output></div><div class="calc-keys">'+buttons+'</div><div class="calc-actions"><button type="button" class="outline" data-calc-copy>Копировать сумму</button></div><p class="muted calc-copy-status" role="status" aria-live="polite"></p></div>');
     const root=$('.calculator'),display=$('#calc-result'),expression=$('#calc-expression');
 
     const showNumber=value=>Number.isFinite(value)?String(Number(value.toPrecision(12))):'Ошибка';
@@ -140,6 +140,14 @@ function notesPage() {
       show();
     }
     root.addEventListener('click',event=>{
+      if(event.target.closest('[data-calc-copy]')){
+        const result=currentResult();
+        if(!Number.isFinite(result)){root.querySelector('.calc-copy-status').textContent='Нельзя скопировать результат';return;}
+        calculatedAmount=Number(showNumber(result));
+        root.querySelector('.calc-copy-status').textContent='Сумма скопирована. В расходе или доходе нажми «Вставить сумму из калькулятора».';
+        navigator.clipboard?.writeText(String(calculatedAmount)).catch(()=>{});
+        return;
+      }
       const key=event.target.closest('[data-calc-key]')?.dataset.calcKey;
       if(key)handle(key);
     });

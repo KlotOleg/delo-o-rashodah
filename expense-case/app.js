@@ -4,10 +4,14 @@ const portraitSheets = [
   {file:'portraits-extra.webp',columns:3,start:6},
   {file:'portraits-women.webp',columns:5,start:12},
   {file:'portraits-men.webp',columns:5,start:22},
-  {file:'portrait-unknown.png',columns:1,rows:1,start:32}
+  {file:'portraits-animals.webp',columns:5,rows:2,start:32},
+  {file:'portrait-unknown.png',columns:1,rows:1,start:42}
 ];
+const portraitAsset = file => file+'?v=portrait-sheets-2';
 const portraitChoices = {
-  any:Array.from({length:32},(_,i)=>i),
+  any:Array.from({length:42},(_,i)=>i),
+  people:Array.from({length:32},(_,i)=>i),
+  animals:Array.from({length:10},(_,i)=>i+32),
   female:[0,3,5,7,11,...Array.from({length:10},(_,i)=>i+12)],
   male:[1,2,4,6,8,9,10,...Array.from({length:10},(_,i)=>i+22)]
 };
@@ -92,7 +96,7 @@ const accountVisible = i => !(state.hiddenAccounts ?? []).includes(i);
 const accountIndices = () => accounts.map((_,i)=>i).filter(accountVisible);
 const accountLabel = i => escape(accounts[i].name);
 const accountTone = art => art%4;
-const save = () => profileStore.write(state);
+const save = () => {profileStore.write(state);syncReminderDigest();};
 const rows = (week = state.week) => state.entries.filter(entry => entry.week === week);
 const sum = list => list.reduce((total, entry) => total + entry.amount,0);
 const ranks = list => categories.map((name,i) => ({name,i,total:sum(list.filter(entry => entry.cat===i))})).filter(item => item.total>0).sort((a,b) => b.total-a.total);
@@ -103,7 +107,7 @@ const debtCash = index => (state.debtMoves ?? []).reduce((value,move)=>
   move.account===index ? value+debtDirection(state.debts[move.debt],move.action)*move.amount : value,0);
 const balances = () => accounts.map(({opening},i) => opening + debtCash(i) + sum((state.accountAdjustments ?? []).filter(entry=>entry.account===i)) + sum((state.income ?? []).filter(entry=>entry.account===i)) - sum(state.entries.filter(entry => entry.account===i)) + state.transfers.reduce((total,t) => total + (t.to===i?t.amount:0) - (t.from===i?t.amount:0),0));
 
-let showAll = false, editing = false, first = null, accountFilter = -1, budgetBucket = -1, budgetAnchor = null, budgetPeriod = 'week', historyInPeriod = false, caseWeek = null, caseDay = -1, toastTimer;
+let showAll = false, editing = false, first = null, accountFilter = -1, budgetBucket = -1, budgetAnchor = null, budgetPeriod = 'week', historyInPeriod = false, caseWeek = null, caseDay = -1, toastTimer, calculatedAmount = null;
 const modal = $('#dialog');
 const portraitLoaded = [];
 portraitSheets.forEach(({file},i) => {
@@ -112,7 +116,7 @@ portraitSheets.forEach(({file},i) => {
     portraitLoaded[i] = true;
     document.querySelectorAll('[data-sheet="'+i+'"]').forEach(node=>node.classList.add('loaded'));
   };
-  img.src = file;
+  img.src = portraitAsset(file);
 });
 function flash(text) {
   $('#toast').textContent = text;
@@ -132,7 +136,7 @@ function transaction(entry) {
   return '<div class="row clue"><div><strong>'+escape(entry.note || categories[entry.cat])+'</strong><small>'+accountLabel(entry.account)+' · '+dateLabel(entry.week,entry.day)+(entry.time?' · '+escape(entry.time):'')+'</small></div><span class="amount">'+money(entry.amount)+'</span></div>';
 }
 function portraitSlot(i) {
-  if(i===state.unknownSuspect)return 32;
+  if(i===state.unknownSuspect)return 42;
   return i < defaultCategories.length
     ? state.suspectOverrides?.[i]?.portrait ?? i
     : state.customSuspects[i-defaultCategories.length].portrait;
@@ -145,7 +149,7 @@ function portraitImage(slot,fallback='') {
   const {file,columns,start} = portraitSheets[group];
   const n = slot-start;
   const rows=portraitSheets[group].rows ?? 2;
-  return '<div aria-hidden="true" data-sheet="'+group+'" class="portrait '+(portraitLoaded[group]?'loaded':'')+'" style="--pos:'+(columns===1?0:(n%columns)*100/(columns-1))+'% '+(n>=columns?100:0)+'%;--size:'+(columns*100)+'% '+(rows*100)+'%;--portraits:url('+file+')">'+escape(fallback)+'</div>';
+  return '<div aria-hidden="true" data-sheet="'+group+'" class="portrait '+(portraitLoaded[group]?'loaded':'')+'" style="--pos:'+(columns===1?0:(n%columns)*100/(columns-1))+'% '+(n>=columns?100:0)+'%;--size:'+(columns*100)+'% '+(rows*100)+'%;--portraits:url('+portraitAsset(file)+')">'+escape(fallback)+'</div>';
 }
 function suspectCards(visible,totals,marked,active=true,leaders=[],weeksBySuspect=null) {
   return visible.map(i => '<button data-category="'+i+'" class="portrait-card '+(marked.includes(i)?'suspect ':'')+(active && first===i?'selected ':'')+(leaders.includes(i)?'case-leader':'')+'" style="--tilt:'+[-2,1.8,-1.3,1.8,-2,2][i%6]+'deg" data-action="'+(active?'portrait':'archive-portrait')+':'+i+'"><span class="portrait-frame">'+portrait(i)+((active || weeksBySuspect) && marked.includes(i)?'<span class="suspect-handwriting"><span class="suspect-handwriting-title">'+(portraitChoices.female.includes(portraitSlot(i))?'Подозреваемая':'Подозреваемый')+'</span>'+(weeksBySuspect?'<span class="suspect-weeks">Недели: '+weeksBySuspect[i].join(', ')+'</span>':'')+'</span>':'')+'</span>'+(leaders.includes(i)?'<span aria-hidden="true" class="case-cross"></span>':'')+'<span class="nameplate"><strong>'+categoryLabel(i)+'</strong><small>'+money(totals.find(item=>item.i===i)?.total || 0)+'</small>'+(leaders.includes(i)?'<small class="leader-label">'+(portraitChoices.female.includes(portraitSlot(i))?'Виновная':'Виновный')+' за всё дело</small>':'')+'</span></button>').join('');
@@ -170,6 +174,7 @@ function board() {
   return '<section class="board"><div class="section-head"><h2>Доска подозреваемых</h2><div class="actions board-actions">'+button('+ Подозреваемый','new-suspect','outline')+button(editing?'Готово':'Редактировать связи','edit','quiet')+'</div></div>'+(sorting?'<p class="board-note">Расходы '+(allCase?'за всё дело':'за текущую неделю')+' · от большей суммы к меньшей</p>':manual?'<p class="board-note">Перетащите портрет на место другого, чтобы изменить порядок.</p>':'')+'<div class="wall current-wall'+(manual && !editing?' manual-order':'')+'">'+cards+'</div><div class="board-note row"><span>'+(editing?(first===null?'Выберите два портрета или нажмите на нитку':'Выберите второй портрет'):(marked.length?'Под подозрением · '+marked.map(categoryLabel).join(', '):'Неделя '+(state.week-state.start+1)+' в деле'))+'</span>'+(manual?'':button(showAll?'Свернуть':'Все категории','expand','quiet'))+'</div></section>';
 }
 function drawThreads(wall = $('.wall')) {
+  if(!(wall instanceof Element)) wall=$('.wall');
   if (!wall) return;
   wall.querySelector('.threads')?.remove();
   const bounds = wall.getBoundingClientRect();
@@ -305,7 +310,7 @@ function accountChoices(name,label,selected,choices=accounts,totals=choices===ac
 }
 function accountCards(totals) {
   const cards=accounts.map(({art},i)=>!accountVisible(i)?'':'<div class="account-tile"><button type="button" class="account-card account-tone-'+accountTone(art)+'" aria-pressed="'+(accountFilter===i)+'" data-action="account:'+i+'">'+accountIcon(art)+'<span>'+accountLabel(i)+'</span><strong>'+money(totals[i])+'</strong></button><button type="button" class="account-edit" data-action="edit-account:'+i+'" aria-label="Редактировать счёт '+accountLabel(i)+'">Изменить</button><button type="button" class="quiet account-report" data-action="export-account:'+i+'" aria-label="Доклад по счёту '+accountLabel(i)+'">Доклад</button></div>').join('');
-  return '<div class="row account-tools"><button class="quiet account-reset" type="button" aria-pressed="'+(accountFilter<0)+'" data-action="account:-1">Все счета</button>'+button('+ Новый счёт','add-account','outline')+button('Доклад по всем счетам','export-budget','outline')+'</div><div class="account-cards">'+cards+'</div>';
+  return '<div class="row account-tools"><button class="quiet account-reset" type="button" aria-pressed="'+(accountFilter<0)+'" data-action="account:-1">Все счета</button>'+button('+ Новый счёт','add-account','outline')+'</div><div class="account-cards">'+cards+'</div>'+button('Доклад по всем счетам','export-budget','outline','budget-report-button');
 }
 function operationRow(entry,title,details,value,action,style='') {
   const when=caseDate.format(date(entry.week,entry.day))+' · '+(entry.time?escape(entry.time):'Время не указано');
@@ -529,7 +534,7 @@ function noteField(value,placeholder) {
   return field('note','Заметка','<input NAME maxlength="100" value="'+escape(value ?? '')+'" placeholder="'+placeholder+'">');
 }
 function amountField(label,entry) {
-  return field('amount',label,entry?amountInput.replace('required','value="'+entry.amount+'" required'):amountInput);
+  return '<div class="amount-entry">'+field('amount',label,entry?amountInput.replace('required','value="'+entry.amount+'" required'):amountInput)+(calculatedAmount===null?'':'<button type="button" class="outline paste-calculation" data-action="paste-calc" aria-label="Вставить сумму из калькулятора" title="Вставить сумму из калькулятора">↙</button>')+'</div>';
 }
 function add(index=null) {
   const original=state.entries[index];
@@ -605,10 +610,13 @@ function debtEditor(index=null,moveIndex=null) {
   const title=opening?(debt?'Редактировать кредит или долг':'Добавить кредит или долг'):(original?'Редактировать погашение':'Записать погашение');
   const typeField=debt?'':field('type','Что записываем','<select NAME>'+Object.entries(debtTypes).map(([key,label])=>'<option value="'+key+'">'+label+'</option>').join('')+'</select>');
   const nameField=opening?field('name','Название','<input NAME required maxlength="70" value="'+escape(debt?.name ?? '')+'" placeholder="Например, кредит или имя человека">'):'<p>'+escape(debt.name)+'</p>';
+  const reminder=debt?.reminder ?? {},reminderDate=reminder.date ?? currentDateTime().date,reminderTime=reminder.time ?? '18:00';
+  const reminderDayOptions=[...Array.from({length:28},(_,i)=>'<option value="'+(i+1)+'"'+(Number(reminder.day)===i+1?' selected':'')+'>'+(i+1)+'-го числа</option>'),'<option value="last"'+(reminder.day==='last'?' selected':'')+'>В последний день месяца</option>'].join('');
+  const reminderFields=opening?'<fieldset class="debt-reminder"><legend>Напоминание о долге</legend><label><input type="checkbox" name="reminderEnabled"'+(reminder.enabled?' checked':'')+'> Напоминать</label><div id="debt-reminder-controls"'+(reminder.enabled?'':' hidden')+'><label class="field" id="debt-reminder-date">Дата напоминания<input name="reminderDate" type="date" value="'+escape(reminderDate)+'"></label><label class="field" id="debt-reminder-day">Ежемесячно, число<select name="reminderDay">'+reminderDayOptions+'</select></label><label class="field">Время напоминания<input name="reminderTime" type="time" value="'+escape(reminderTime)+'"></label><p class="muted" id="debt-reminder-hint"></p></div></fieldset>':'';
   const cash=original ? original.account!==null : true;
   const selected=original?.account ?? state.last;
   const timing=operationDateFields(original?original.time ?? '':currentDateTime().time,original);
-  open(title,'<form class="form">'+typeField+nameField+amountField('Сумма, ₽',original)+'<label><input type="checkbox" name="cash"'+(cash?' checked':'')+'> Отразить движение денег на счёте</label><div id="debt-account">'+accountChoices('account','Счёт',selected)+'</div>'+timing+'<p class="muted" id="debt-feedback" aria-live="polite"></p>'+submit(original?'Сохранить изменения':opening?'Добавить запись':'Записать погашение')+'</form>',(data,form)=>{
+  open(title,'<form class="form">'+typeField+nameField+amountField('Сумма, ₽',original)+reminderFields+'<label><input type="checkbox" name="cash"'+(cash?' checked':'')+'> Отразить движение денег на счёте</label><div id="debt-account">'+accountChoices('account','Счёт',selected)+'</div>'+timing+'<p class="muted" id="debt-feedback" aria-live="polite"></p>'+submit(original?'Сохранить изменения':opening?'Добавить запись':'Записать погашение')+'</form>',(data,form)=>{
     const amount=Number(data.get('amount'));
     const outstanding=debt?debtBalance(debtIndex):0;
     const min=opening && original?Math.round((original.amount-outstanding)*100)/100:0;
@@ -623,7 +631,12 @@ function debtEditor(index=null,moveIndex=null) {
     const debts=state.debts ??= [];
     let id=debtIndex;
     if(opening){
-      const item={type:debt?.type ?? data.get('type'),name:data.get('name').trim()};
+      const type=debt?.type ?? data.get('type'),reminder={enabled:data.has('reminderEnabled'),time:data.get('reminderTime') ?? '18:00'};
+      if(type==='credit')reminder.day=data.get('reminderDay') ?? 'last';else reminder.date=data.get('reminderDate') ?? currentDateTime().date;
+      if(reminder.enabled&&(!reminder.time||(type==='credit'&&!reminder.day)||(type!=='credit'&&!reminder.date))){
+        $('#debt-feedback').textContent='Укажи дату или ежемесячный день и время напоминания.';return;
+      }
+      const item={type,name:data.get('name').trim(),reminder};
       if(!item.name){
         form.elements.name.setCustomValidity('Введи название.');
         form.elements.name.reportValidity();
@@ -643,6 +656,7 @@ function debtEditor(index=null,moveIndex=null) {
     form.elements.amount.setCustomValidity('');
     form.elements.name?.setCustomValidity('');
     const type=debt?.type ?? form.elements.type.value;
+    if(opening){const enabled=form.elements.reminderEnabled.checked,credit=type==='credit';$('#debt-reminder-controls').hidden=!enabled;$('#debt-reminder-date').hidden=credit;$('#debt-reminder-day').hidden=!credit;$('#debt-reminder-hint').textContent=credit?'Для кредита напоминание будет повторяться каждый месяц.':'Для долга напоминание придёт один раз в выбранную дату.';}
     const inbound=debtDirection({type},opening?'open':'pay')>0;
     const account=Number(form.querySelector('input[name="account"]:checked').value);
     const feedback=$('#debt-feedback');
@@ -718,8 +732,9 @@ function suspectEditor(index=null) {
     const pool=unused.length?unused:choices;
     return pool[Math.floor(Math.random()*pool.length)];
   };
-  let chosen=index===null?pickRandom(portraitChoices.any):portraitSlot(index);
-  const filters=field('gender','Портрет','<select NAME aria-label="Группа портретов"><option value="any">Все портреты</option><option value="female">Женские</option><option value="male">Мужские</option></select>');
+  let chosen=index===null?pickRandom(portraitChoices.people):portraitSlot(index);
+  let portraitGroup=index!==null&&portraitSlot(index)>=32?'animals':'people';
+  const filters='<div class="portrait-group-tabs" role="tablist" aria-label="Раздел портретов"><button type="button" class="outline" role="tab" data-portrait-group="people">Люди</button><button type="button" class="outline" role="tab" data-portrait-group="animals">Животные</button></div>';
   open(current?'Редактировать подозреваемого':'Добавить подозреваемого','<form class="form">'+field('name','Название категории','<input NAME required maxlength="46" autofocus placeholder="Например, Подписки" value="'+escape(current ?? '')+'">')+filters+'<div class="row"><div id="portrait-preview" class="picker-preview"></div><button type="button" class="outline" id="random-portrait">Случайный портрет</button></div><details id="portrait-picker"><summary>Выбрать вручную</summary><div class="version-grid portrait-picker-grid" role="group" aria-label="Галерея портретов"></div></details>'+submit(current?'Сохранить изменения':'Добавить подозреваемого')+'</form>',(data,form)=>{
     const name=data.get('name').trim();
     if(!name || categories.some((category,i)=>i!==index && categoryVisible(i) && category.toLocaleLowerCase('ru')===name.toLocaleLowerCase('ru'))){
@@ -740,13 +755,15 @@ function suspectEditor(index=null) {
   });
   const form=$('#modal form');
   const grid=$('.portrait-picker-grid');
+  const groupButtons=Array.from(form.querySelectorAll('.portrait-group-tabs [data-portrait-group]'));
   function selectPortrait(slot) {
     chosen=slot;
     $('#portrait-preview').innerHTML=portraitImage(slot);
     grid.querySelectorAll('[data-slot]').forEach(card=>card.setAttribute('aria-pressed',String(Number(card.dataset.slot)===slot)));
   }
   function showPortraits() {
-    const choices=portraitChoices[form.elements.gender.value];
+    const choices=portraitChoices[portraitGroup];
+    groupButtons.forEach(button=>button.setAttribute('aria-selected',String(button.dataset.portraitGroup===portraitGroup)));
     grid.innerHTML=choices.map(slot=>'<button type="button" class="portrait-option" data-slot="'+slot+'" aria-label="Портрет '+(slot+1)+'">'+portraitImage(slot)+'</button>').join('');
     selectPortrait(choices.includes(chosen)?chosen:pickRandom(choices));
   }
@@ -755,10 +772,10 @@ function suspectEditor(index=null) {
     if(card) selectPortrait(Number(card.dataset.slot));
   });
   $('#random-portrait').addEventListener('click',()=>{
-    const choices=portraitChoices[form.elements.gender.value].filter(slot=>slot!==chosen);
+    const choices=portraitChoices[portraitGroup].filter(slot=>slot!==chosen);
     selectPortrait(pickRandom(choices));
   });
-  form.elements.gender.addEventListener('change',showPortraits);
+  groupButtons.forEach(button=>button.addEventListener('click',()=>{portraitGroup=button.dataset.portraitGroup;showPortraits();}));
   form.elements.name.addEventListener('input',()=>form.elements.name.setCustomValidity(''));
   showPortraits();
 }
@@ -783,7 +800,7 @@ function deleteSuspect(index) {
       target=categories.findIndex((name,i)=>i!==index && categoryVisible(i) && name.trim().toLocaleLowerCase('ru')==='неизвестный');
       if(target<0) {
         target=categories.length;
-        (state.customSuspects ??= []).push({name:'Неизвестный',portrait:32});
+        (state.customSuspects ??= []).push({name:'Неизвестный',portrait:42});
         categories.push('Неизвестный');
       }
       state.unknownSuspect=target;
@@ -947,7 +964,13 @@ document.addEventListener('click',event=>{
   const [action,value]=target.dataset.action.split(':');
   const i=Number(value);
   switch(action){
+    case 'notification-settings':open('Настройки уведомлений',reminderSettings());break;
     case 'add':add();break;
+    case 'paste-calc':{
+      const amount=$('#modal form [name="amount"]');
+      if(amount&&calculatedAmount!==null){amount.value=String(calculatedAmount);amount.dispatchEvent(new Event('input',{bubbles:true}));amount.focus();flash('Сумма вставлена из калькулятора');}
+      break;
+    }
     case 'new-suspect':suspectEditor();break;
     case 'edit-suspect':suspectEditor(i);break;
     case 'delete-suspect':confirmDeleteSuspect(i);break;
@@ -1015,3 +1038,4 @@ $('#report').addEventListener('click',report);
 window.addEventListener('hashchange',()=>{editing=false;first=null;caseWeek=null;caseDay=-1;render();});
 window.addEventListener('resize',drawThreads);
 render();
+syncReminderDigest();

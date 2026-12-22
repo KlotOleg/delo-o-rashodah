@@ -6,11 +6,13 @@ function settingsPage() {
     '<div class="row"><strong>'+escape(profile.name)+'</strong>'+(active.id===profile.id?'<small>Активный</small>':button('Переключиться','switch-profile:'+profile.id))+'</div>').join('');
   const backup='<div class="settings-actions">'+button('Экспортировать все данные','backup-export')+button('Импортировать копию','backup-import')+'</div><p class="muted spaced">Копия содержит данные всех профилей. Импорт добавляет профили к существующим.</p>';
   const reset='<p class="muted">Перед удалением можно сохранить резервную копию.</p><div class="settings-actions spaced">'+button('Очистить активный профиль','clear-profile','outline danger')+button('Стереть данные всех профилей','clear-all','outline danger')+'</div>';
-  return '<div class="intro"><div><h1>Настройки</h1><p class="muted">Оформление, профили и данные</p></div></div><div class="split settings-grid">'+
-    panel('Уведомления',reminderSettings())+panel('Оформление','<div class="theme-options">'+themes+'</div>')+
-    panel('Доска подозреваемых','<div class="form"><label><input id="board-sort-manual" type="checkbox" '+(state.boardSort?.manual?'checked':'')+'> Расставлять портреты вручную</label><label><input id="board-sort-enabled" type="checkbox" '+(state.boardSort?.enabled?'checked':'')+'> Сортировать портреты по сумме расходов</label><label class="field">Период сортировки<select id="board-sort-period"><option value="week" '+(state.boardSort?.period!=='case'?'selected':'')+'>За текущую неделю</option><option value="case" '+(state.boardSort?.period==='case'?'selected':'')+'>За всё дело</option></select></label><p class="muted">При ручной расстановке перетаскивайте портреты на доске. Сортировка по сумме показывает сначала наибольшие расходы.</p></div>')+
-    panel('Профили',profiles+'<div class="spaced">'+button('+ Новый профиль','new-profile','primary')+'</div>')+
-    panel('Резервная копия',backup)+panel('Для теста','<label><input id="ignore-decision-date" type="checkbox" '+(state.ignoreDecisionDate?'checked':'')+'> Не учитывать системную дату при принятии решения по делу</label><p class="muted">Разрешает закрывать или продолжать текущую неделю в любой день для проверки.</p>')+panel('Удаление данных',reset)+'</div>';
+  const section=(title,body)=>'<details class="panel settings-section"><summary><strong>'+title+'</strong><span>Показать</span></summary><div class="panel-body">'+body+'</div></details>';
+  const notification=panel('Уведомления','<div class="settings-notification"><p class="muted">Расписание и показатели уведомлений</p>'+button('Настроить уведомления','notification-settings','primary')+'</div>');
+  return '<div class="intro"><div><h1>Настройки</h1><p class="muted">Оформление, профили и данные</p></div></div><div class="settings-list">'+notification+
+    section('Оформление','<div class="theme-options">'+themes+'</div>')+
+    section('Доска подозреваемых','<div class="form"><label><input id="board-sort-manual" type="checkbox" '+(state.boardSort?.manual?'checked':'')+'> Расставлять портреты вручную</label><label><input id="board-sort-enabled" type="checkbox" '+(state.boardSort?.enabled?'checked':'')+'> Сортировать портреты по сумме расходов</label><label class="field">Период сортировки<select id="board-sort-period"><option value="week" '+(state.boardSort?.period!=='case'?'selected':'')+'>За текущую неделю</option><option value="case" '+(state.boardSort?.period==='case'?'selected':'')+'>За всё дело</option></select></label><p class="muted">При ручной расстановке перетаскивайте портреты на доске. Сортировка по сумме показывает сначала наибольшие расходы.</p></div>')+
+    section('Профили',profiles+'<div class="spaced">'+button('+ Новый профиль','new-profile','primary')+'</div>')+
+    section('Резервная копия',backup)+section('Для теста','<label><input id="ignore-decision-date" type="checkbox" '+(state.ignoreDecisionDate?'checked':'')+'> Не учитывать системную дату при принятии решения по делу</label><p class="muted">Разрешает закрывать или продолжать текущую неделю в любой день для проверки.</p>')+section('Удаление данных',reset)+'</div>';
 }
 
 (() => {
@@ -39,7 +41,7 @@ function settingsPage() {
     if(!optionalList(data.customSuspects,suspect=>isObject(suspect) && socialName(suspect.name,46) && slot(suspect.portrait,33)))return false;
     const validOverrides=(value,count,property,max)=>value===undefined || isObject(value) && Object.entries(value).every(([i,record])=>
       /^\d+$/.test(i) && slot(Number(i),count) && isObject(record) && socialName(record.name,46) && slot(record[property],max));
-    if(!validOverrides(data.accountOverrides,defaultAccounts.length,'art',accountArt.length) || !validOverrides(data.suspectOverrides,defaultCategories.length,'portrait',32))return false;
+    if(!validOverrides(data.accountOverrides,defaultAccounts.length,'art',accountArt.length) || !validOverrides(data.suspectOverrides,defaultCategories.length,'portrait',42))return false;
     const accountCount=defaultAccounts.length+(data.customAccounts?.length ?? 0), categoryCount=defaultCategories.length+(data.customSuspects?.length ?? 0);
     if(!optionalList(data.hiddenAccounts,i=>slot(i,defaultAccounts.length)) || data.hiddenAccounts?.length>=accountCount)return false;
     if(data.accountOverrides && !Object.values(data.accountOverrides).every(account=>(account.opening===undefined || number(account.opening)) && (account.type===undefined || slot(account.type,accountTypes.length))))return false;
@@ -137,7 +139,7 @@ function settingsPage() {
         if(names.some(name=>!name) || new Set(names).size!==names.length){status.textContent='У каждого счёта должно быть своё непустое название.';return;}
         const profile=blankProfile();
         profile.deletedSuspects=defaultCategories.map((_,i)=>i).filter(i=>!draft.selected.includes(i));
-        profile.customSuspects=[{name:'Неизвестный',portrait:32}];
+        profile.customSuspects=[{name:'Неизвестный',portrait:42}];
         profile.unknownSuspect=defaultCategories.length;
         profile.hiddenAccounts=defaultAccounts.map((_,i)=>i).filter(i=>i>=draft.accounts.length);
         profile.accountOverrides={};
