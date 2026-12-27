@@ -3,9 +3,55 @@ const noteClock=new Intl.DateTimeFormat('ru-RU',{
 });
 const noteTimestamp=value=>noteClock.format(new Date(value));
 
+const noteTypes={all:'Все',note:'Заметки',checklist:'Списки'};
+const noteSorts={
+  updatedDesc:'По изменению · сначала новые',
+  updatedAsc:'По изменению · сначала старые',
+  createdDesc:'По созданию · сначала новые',
+  createdAsc:'По созданию · сначала старые',
+  manual:'Вручную'
+};
+const noteFilter=()=>Object.hasOwn(noteTypes,state.noteFilter)?state.noteFilter:'all';
+const noteSort=()=>Object.hasOwn(noteSorts,state.noteSort)?state.noteSort:'updatedDesc';
+
+function visibleNotes() {
+  const filter=noteFilter(),sort=noteSort();
+  const notes=(state.notes ?? []).map((note,i)=>({...note,i})).filter(note=>filter==='all' || note.type===filter);
+  // The stored array is the manual order. Date views only sort a copy.
+  if(sort!=='manual'){
+    const field=sort.startsWith('created')?'created':'updated';
+    const direction=sort.endsWith('Asc')?1:-1;
+    notes.sort((a,b)=>direction*(Date.parse(a[field])-Date.parse(b[field])));
+  }
+  return notes;
+}
+function editNoteOrder() {
+  const visible=visibleNotes();
+  if(visible.length<2)return;
+  const labels=Object.fromEntries(visible.map(note=>[note.i,(note.type==='checklist'?'Список':'Заметка')+' · '+note.title]));
+  editOrder({
+    title:'Порядок записей',labels,order:visible.map(note=>note.i),
+    apply:order=>{
+      // Leave hidden entries in their original positions when a filter is active.
+      const arranged=order.map(i=>state.notes[i]);
+      let next=0;
+      state.notes=state.notes.map((note,i)=>Object.hasOwn(labels,i)?arranged[next++]:note);
+      state.noteSort='manual';
+      commit('Порядок записей сохранён');
+    }
+  });
+}
 function notesPage() {
-  const notes=(state.notes ?? []).map((note,i)=>({...note,i})).sort((a,b)=>b.updated.localeCompare(a.updated));
+  const notes=visibleNotes(),filter=noteFilter(),sort=noteSort();
+  const filters=Object.entries(noteTypes).map(([key,label])=>
+    '<button type="button" data-action="note-filter:'+key+'" aria-pressed="'+(filter===key)+'">'+label+'</button>').join('');
+  const choices=Object.entries(noteSorts).map(([key,label])=>
+    '<option value="'+key+'"'+(key===sort?' selected':'')+'>'+label+'</option>').join('');
+  const empty=filter==='all'?'Пока нет записей':filter==='note'?'Пока нет заметок':'Пока нет списков';
   return '<div class="intro"><div><h1>Заметки</h1></div><div class="actions">'+button('+ Список','new-checklist')+button('+ Заметка','new-note','primary')+'</div></div>'+
+    '<div class="note-tools"><div class="note-filter" role="group" aria-label="Показывать">'+filters+'</div>'+
+    '<select id="note-sort" aria-label="Сортировка записей">'+choices+'</select>'+
+    (notes.length>1?button('⇅ Изменить порядок','note-order','quiet'):'')+'</div>'+
     (notes.length?'<div class="notes-grid">'+notes.map(note=>{
       const checked=note.tasks.filter(task=>task.done).length;
       const complete=note.tasks.length>0 && checked===note.tasks.length;
@@ -16,12 +62,12 @@ function notesPage() {
       return '<article class="panel note-card"><div class="section-head"><h2>'+escape(note.title)+'</h2>'+'<div class="note-actions">'+button('Редактировать','edit-note:'+note.i,'quiet')+button('Удалить','delete-note:'+note.i,'quiet danger')+'</div></div><div class="panel-body">'+progress+
         (note.body?'<p class="note-body">'+escape(note.body)+'</p>':'')+tasks+
         '<div class="note-dates"><small>Создано '+noteTimestamp(note.created)+'</small><small>Изменено '+noteTimestamp(note.updated)+'</small></div></div></article>';
-    }).join('')+'</div>':panel('Пока нет записей','<p>Здесь появятся твои заметки, списки покупок и задачи.</p>'));
+    }).join('')+'</div>':panel(empty,'<p>Добавь запись с помощью кнопок вверху.</p>'));
 }
 
 (() => {
   function taskRow(task=null) {
-    return '<div class="task-edit-row" data-completed="'+Boolean(task?.done)+'"><input name="task" type="text" aria-label="Пункт списка" maxlength="160" placeholder="Например, купить кофе" value="'+
+    return '<div class="task-edit-row" data-credited="'+Boolean(task?.credited)+'" data-planned="'+escape(task?.planned??'')+'" data-completed="'+Boolean(task?.done)+'"><input name="task" type="text" aria-label="Пункт списка" maxlength="160" placeholder="Например, купить кофе" value="'+
       escape(task?.text ?? '')+'"><button class="x" type="button" data-remove-task aria-label="Убрать пункт">×</button></div>';
   }
 
@@ -41,11 +87,13 @@ function notesPage() {
       }
       const tasks=[...form.querySelectorAll('.task-edit-row')].flatMap(row=>{
         const text=row.querySelector('input').value.trim();
-        return text?[{text,done:row.dataset.completed==='true'}]:[];
+        return text?[{text,done:row.dataset.completed==='true',credited:row.dataset.credited==='true',planned:row.dataset.planned}]:[];
       });
       const now=new Date().toISOString();
-      const entry={type,title,body:data.get('body').trim(),tasks,created:original?.created ?? now,updated:now};
+      const entry={...original,type,title,body:data.get('body').trim(),tasks,created:original?.created ?? now,updated:now};
+      career.noteSaved(entry,original);
       saveEntry(state.notes ??= [],index,entry);
+      if(!original && noteFilter()!=='all')state.noteFilter=type;
       commit(original?'Изменения сохранены':type==='checklist'?'Список создан':'Заметка создана');
     });
     const form=$('#modal form');
@@ -166,16 +214,29 @@ function notesPage() {
     if(!trigger)return;
     const [action,value]=trigger.dataset.action.split(':');
     if(action==='calculator')calculator();
+    if(action==='note-filter' && Object.hasOwn(noteTypes,value)){
+      state.noteFilter=value;
+      save();render();
+      $('.note-filter [aria-pressed="true"]').focus({preventScroll:true});
+    }
+    if(action==='note-order')editNoteOrder();
     if(action==='new-note')editNote('note');
     if(action==='new-checklist')editNote('checklist');
     if(action==='edit-note')editNote(state.notes[Number(value)].type,Number(value));
     if(action==='delete-note')deleteNote(Number(value));
   });
   document.addEventListener('change',event=>{
+    if(event.target.id==='note-sort'){
+      state.noteSort=event.target.value;
+      save();render();
+      $('#note-sort').focus({preventScroll:true});
+      return;
+    }
     if(!event.target.matches('[data-note-index][data-task-index]'))return;
     const {noteIndex,taskIndex}=event.target.dataset;
     const note=state.notes[Number(noteIndex)];
     note.tasks[Number(taskIndex)].done=event.target.checked;
+    career.checked(note,note.tasks[Number(taskIndex)]);
     note.updated=new Date().toISOString();
     save();render();
     document.querySelector('[data-note-index="'+noteIndex+'"][data-task-index="'+taskIndex+'"]')?.focus({preventScroll:true});

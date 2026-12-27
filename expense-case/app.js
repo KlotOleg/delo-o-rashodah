@@ -1,17 +1,20 @@
 const defaultCategories = ['Продукты','Кофе','Проезд','Кафе','Банковские комиссии','Сотовая связь','Непредвиденное','Бары','Спорт','Покупки','Здоровье','Поездки'];
+const unknownPortrait = 42;
+const petsPortrait = 43;
 const portraitSheets = [
   {file:'portraits.webp',columns:3,start:0},
   {file:'portraits-extra.webp',columns:3,start:6},
   {file:'portraits-women.webp',columns:5,start:12},
   {file:'portraits-men.webp',columns:5,start:22},
   {file:'portraits-animals.webp',columns:5,rows:2,start:32},
-  {file:'portrait-unknown.png',columns:1,rows:1,start:42}
+  {file:'portrait-unknown.png',columns:1,rows:1,start:unknownPortrait},
+  {file:'portrait-pets.png',columns:1,rows:1,start:petsPortrait}
 ];
 const portraitAsset = file => file+'?v=portrait-sheets-2';
 const portraitChoices = {
-  any:Array.from({length:42},(_,i)=>i),
+  any:[...Array.from({length:42},(_,i)=>i),petsPortrait],
   people:Array.from({length:32},(_,i)=>i),
-  animals:Array.from({length:10},(_,i)=>i+32),
+  animals:[...Array.from({length:10},(_,i)=>i+32),petsPortrait],
   female:[0,3,5,7,11,...Array.from({length:10},(_,i)=>i+12)],
   male:[1,2,4,6,8,9,10,...Array.from({length:10},(_,i)=>i+22)]
 };
@@ -96,7 +99,23 @@ const accountVisible = i => !(state.hiddenAccounts ?? []).includes(i);
 const accountIndices = () => accounts.map((_,i)=>i).filter(accountVisible);
 const accountLabel = i => escape(accounts[i].name);
 const accountTone = art => art%4;
-const save = () => {profileStore.write(state);syncReminderDigest();};
+let savedXP, lastRecord, rewardText='';
+const save = () => {
+  career.tick();
+  profileStore.write(state);
+  syncReminderDigest();
+  const g=state.career;
+  if(savedXP!==undefined&&g.log[0]!==lastRecord){
+    const changes=g.log.slice(0,lastRecord?g.log.indexOf(lastRecord):g.log.length);
+    const delta=g.xp-savedXP;
+    const message=changes.find(e=>e.remark)?.remark||changes.find(e=>e.label.startsWith('Медаль'))?.label;
+    rewardText=(delta?' · '+(delta>0?'+':'')+delta+' XP':'')+(message?'\n'+message:'');
+    // A commit can supply its own notification before this fallback runs.
+    queueMicrotask(()=>{if(rewardText)flash('Досье обновлено');});
+  }
+  savedXP=g.xp;
+  lastRecord=g.log[0];
+};
 const rows = (week = state.week) => state.entries.filter(entry => entry.week === week);
 const sum = list => list.reduce((total, entry) => total + entry.amount,0);
 const ranks = list => categories.map((name,i) => ({name,i,total:sum(list.filter(entry => entry.cat===i))})).filter(item => item.total>0).sort((a,b) => b.total-a.total);
@@ -119,9 +138,10 @@ portraitSheets.forEach(({file},i) => {
   img.src = portraitAsset(file);
 });
 function flash(text) {
-  $('#toast').textContent = text;
+  const duration=rewardText.includes('\n')?5000:2500;
+  $('#toast').textContent = text+rewardText;rewardText='';
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $('#toast').textContent = ''; },2500);
+  toastTimer = setTimeout(() => { $('#toast').textContent = ''; },duration);
 }
 function panel(title, body) {
   return '<section class="panel"><div class="section-head"><h2>' + title + '</h2></div><div class="panel-body">' + body + '</div></section>';
@@ -136,7 +156,7 @@ function transaction(entry) {
   return '<div class="row clue"><div><strong>'+escape(entry.note || categories[entry.cat])+'</strong><small>'+accountLabel(entry.account)+' · '+dateLabel(entry.week,entry.day)+(entry.time?' · '+escape(entry.time):'')+'</small></div><span class="amount">'+money(entry.amount)+'</span></div>';
 }
 function portraitSlot(i) {
-  if(i===state.unknownSuspect)return 42;
+  if(i===state.unknownSuspect)return unknownPortrait;
   return i < defaultCategories.length
     ? state.suspectOverrides?.[i]?.portrait ?? i
     : state.customSuspects[i-defaultCategories.length].portrait;
@@ -236,10 +256,33 @@ document.addEventListener('pointercancel',event=>finishPortraitDrag(event,true))
 document.addEventListener('click',event=>{
   if(suppressPortraitClick){event.preventDefault();event.stopImmediatePropagation();suppressPortraitClick=false;}
 },true);
+const caseSections={
+  detective:'Досье детектива',
+  totals:'Сводка по делу',
+  board:'Доска подозреваемых',
+  recent:'Свежие улики',
+  links:'Связи',
+  daily:'Расходы по дням',
+  ranking:'Кто потратил больше',
+  report:'Доклад капитану'
+};
 function casePage() {
-  const list = rows();
-  const recent = list.slice().reverse().sort(byNewest).slice(0,5);
-  return '<div class="intro"><div><div class="eyebrow">'+caseTitle(state.number,state.start)+'</div><h1>Дело о расходах</h1><p class="muted">'+weekLabel(state.week)+'</p></div>'+button('+ Добавить улику','add','primary')+'</div><div class="totals">'+metric('Расходы за неделю',sum(list))+metric('Расходы за всё дело',sum(state.entries.filter(e=>e.week>=state.start && e.week<=state.week)))+metric('На всех счетах',balances().reduce((a,b)=>a+b,0))+'</div><div class="columns">'+board()+'<div class="stack">'+panel('Свежие улики',recent.map(transaction).join('') || '<p class="muted">Улик пока нет.</p>')+(state.links.length?panel('Связи',state.links.map(({a,b,note},i)=>'<div class="row clue"><div><strong>'+categoryLabel(a)+' ↔ '+categoryLabel(b)+'</strong>'+(note?'<small>'+escape(note)+'</small>':'')+'</div>'+button('Изменить','thread:'+i,'quiet')+'</div>').join('')):'')+'</div></div>'+caseAnalytics(state.start,state.week)+'<div class="spaced">'+button('Доклад капитану','active-case-report','primary')+'</div>';
+  const list=rows();
+  const recent=list.slice().reverse().sort(byNewest).slice(0,5);
+  const intro='<div class="intro case-intro"><div><div class="eyebrow">'+caseTitle(state.number,state.start)+'</div><h1>Дело о расходах</h1><p class="muted">'+weekLabel(state.week)+'</p></div>'+
+    '<div class="actions">'+button('⇅ Порядок разделов','case-order','quiet')+button('+ Добавить улику','add','primary')+'</div></div>';
+  const sections={
+    detective:career.card(),
+    totals:'<div class="totals">'+metric('Расходы за неделю',sum(list))+metric('Расходы за всё дело',sum(state.entries.filter(e=>e.week>=state.start && e.week<=state.week)))+metric('На всех счетах',balances().reduce((a,b)=>a+b,0))+'</div>',
+    board:board(),
+    recent:panel(caseSections.recent,recent.map(transaction).join('') || '<p class="muted">Улик пока нет.</p>'),
+    links:state.links.length?panel(caseSections.links,state.links.map(({a,b,note},i)=>
+      '<div class="row clue"><div><strong>'+categoryLabel(a)+' ↔ '+categoryLabel(b)+'</strong>'+(note?'<small>'+escape(note)+'</small>':'')+'</div>'+button('Изменить','thread:'+i,'quiet')+'</div>').join('')):'',
+    ...caseAnalyticsPanels(state.start,state.week,state.entries),
+    report:'<div>'+button('Доклад капитану','active-case-report','primary')+'</div>'
+  };
+  const order=sectionOrder(caseSections,state.caseOrder).filter(key=>sections[key]);
+  return intro+sectionLayout(sections,order,['detective','totals','board','report']);
 }
 function options(values, selected) {
   return values.map((value,i)=>'<option value="'+i+'"'+(i===selected?' selected':'')+'>'+escape(value)+'</option>').join('');
@@ -259,22 +302,36 @@ function chartColumns(columns,selected,action,grouped=false) {
 function dayChart(expenses,selected,action) {
   return chartColumns(days.map((label,day)=>({label,expense:sum(expenses.filter(entry=>entry.day===day))})),selected,action);
 }
-function caseAnalytics(start,end,entries=state.entries) {
+function caseAnalyticsPanels(start,end,entries) {
   const week = caseWeek!==null && caseWeek>=start && caseWeek<=end ? caseWeek : end;
   const weekly = entries.filter(entry=>entry.week===week);
   const daily = caseDay<0 ? weekly : weekly.filter(entry=>entry.day===caseDay);
   const picker = '<select id="case-week" aria-label="Неделя дела">'+Array.from({length:end-start+1},(_,i)=>'<option value="'+(start+i)+'"'+(start+i===week?' selected':'')+'>'+weekLabel(start+i)+'</option>').join('')+'</select>';
   const breakdown = rankList(ranks(daily))+(caseDay<0?'':'<div class="day-transactions">'+daily.map(transaction).join('')+'</div>');
-  return '<div class="split spaced" id="case-analytics">'+panel('Расходы по дням',picker+dayChart(weekly,caseDay,'case-day'))+panel(caseDay<0?'Кто потратил больше':'Расходы · '+dateLabel(week,caseDay),breakdown)+'</div>';
+  return {
+    daily:panel(caseSections.daily,picker+dayChart(weekly,caseDay,'case-day')),
+    ranking:panel(caseDay<0?caseSections.ranking:'Расходы · '+dateLabel(week,caseDay),breakdown)
+  };
 }
-const periodNames={week:'Неделя',month:'Месяц',quarter:'Три месяца',year:'Год'};
+function caseAnalytics(start,end,entries) {
+  const {daily,ranking}=caseAnalyticsPanels(start,end,entries);
+  return '<div class="split spaced" id="case-analytics">'+daily+ranking+'</div>';
+}
+const periodNames={day:'День',week:'Неделя',month:'Месяц',quarter:'Три месяца',year:'Год'};
 const monthName=new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric',timeZone:'UTC'});
 const shortMonth=new Intl.DateTimeFormat('ru-RU',{month:'short',timeZone:'UTC'});
 const offsetFor=(year,month)=> (Date.UTC(year,month,1)-date(0,0).getTime())/DAY_MS;
 const entryOffset=entry=>entry.week*7+entry.day;
+const entryHour=entry=>/^([01]\d|2[0-3]):[0-5]\d$/.test(entry.time??'')?Number(entry.time.slice(0,2)):null;
 function budgetRange(anchor,type) {
   const anchorDate=date(0,anchor);
   const year=anchorDate.getUTCFullYear(),month=anchorDate.getUTCMonth();
+  if(type==='day'){
+    const day={start:anchor,end:anchor+1,label:caseDate.format(anchorDate)};
+    const columns=Array.from({length:24},(_,hour)=>({...day,hour,label:String(hour).padStart(2,'0')+':00'}));
+    columns.push({...day,hour:null,label:'Без времени'});
+    return {...day,columns};
+  }
   if(type==='week'){
     const start=Math.floor(anchor/7)*7;
     return {start,end:start+7,label:weekLabel(start/7)+' '+date(0,start+6).getUTCFullYear(),
@@ -293,7 +350,7 @@ function budgetRange(anchor,type) {
   });
   return {start,end,label,columns};
 }
-const within=(entry,range)=>entryOffset(entry)>=range.start && entryOffset(entry)<range.end;
+const within=(entry,range)=>entryOffset(entry)>=range.start && entryOffset(entry)<range.end && (range.hour===undefined || entryHour(entry)===range.hour);
 function accountIcon(art) {
   return '<span class="account-icon account-art-'+art+'" aria-hidden="true"><i></i></span>';
 }
@@ -314,7 +371,126 @@ function accountCards(totals) {
 }
 function operationRow(entry,title,details,value,action,style='') {
   const when=caseDate.format(date(entry.week,entry.day))+' · '+(entry.time?escape(entry.time):'Время не указано');
-  return '<div class="row operation"><div><strong>'+title+'</strong><small>'+details+'</small><small>'+when+'</small></div><div class="operation-actions"><strong class="amount '+style+'">'+value+'</strong>'+(action?button('Редактировать',action,'quiet'):'')+'</div></div>';
+  const recurringExpense=entry.recurringPayment===true;
+  const expenseAction=action.startsWith('edit-expense:');
+  const controls=expenseAction?recurring.operationControl(entry,Number(action.split(':')[1])):'';
+  const marker=recurringExpense?'<small class="recurring-marker">↻ Регулярный платёж</small>':'';
+  return '<div class="row operation'+(recurringExpense?' recurring-operation':'')+'"><div><strong>'+title+'</strong><small>'+details+'</small><small>'+when+'</small>'+marker+'</div><div class="operation-actions"><strong class="amount '+style+'">'+value+'</strong>'+(action?'<div class="operation-edit-actions">'+button('Редактировать',action,'quiet')+controls+'</div>':'')+'</div></div>';
+}
+const budgetSections={
+  investigation:'Выводы детектива',
+  recurring:'Подписки и регулярные платежи',
+  totals:'Сводка по счетам',
+  accounts:'Счета',
+  chart:'Доходы и расходы',
+  debts:'Кредиты и долги',
+  operations:'Все операции',
+  categories:'Расходы по категориям'
+};
+function sectionOrder(sections,saved) {
+  const keys=Object.keys(sections);
+  const known=Array.isArray(saved)?saved.filter(key=>keys.includes(key)):[];
+  return [...new Set([...known,...keys])];
+}
+function editSectionOrder(sections,property,title='Порядок разделов') {
+  editOrder({
+    title,labels:sections,order:sectionOrder(sections,state[property]),
+    defaults:Object.keys(sections),
+    apply:order=>{
+      state[property]=order;
+      commit(title+' сохранён');
+    }
+  });
+}
+function editOrder({title,labels,order,defaults,apply}) {
+  open(title,`
+    <form class="form order-editor">
+      <p class="muted">Перетащи строку за ручку слева или нажми на стрелки.</p>
+      <ol aria-label="${title}">${order.map(key=>`
+        <li data-section="${key}">
+          <span class="order-grip" aria-hidden="true">⠿</span>
+          <strong>${escape(labels[key])}</strong>
+          <button type="button" class="outline" data-step="-1" aria-label="${escape(labels[key])} выше">↑</button>
+          <button type="button" class="outline" data-step="1" aria-label="${escape(labels[key])} ниже">↓</button>
+        </li>`).join('')}</ol>
+      <div class="actions">
+        ${defaults?'<button type="button" class="quiet" data-reset>По умолчанию</button>':'<button type="button" class="quiet" data-action="dismiss">Отмена</button>'}
+        <button type="submit" class="primary">Сохранить</button>
+      </div>
+    </form>`,()=>apply(Array.from(list.children,row=>row.dataset.section)));
+  const list=$('.order-editor ol');
+  function updateArrows() {
+    for(const row of list.children) {
+      row.querySelector('[data-step="-1"]').disabled=!row.previousElementSibling;
+      row.querySelector('[data-step="1"]').disabled=!row.nextElementSibling;
+    }
+  }
+  updateArrows();
+  if(defaults)$('.order-editor [data-reset]').onclick=()=>{
+    if(drag)return;
+    for(const key of defaults)list.append(list.querySelector('[data-section="'+key+'"]'));
+    updateArrows();
+  };
+  list.onclick=event=>{
+    const arrow=event.target.closest('[data-step]');
+    if(!arrow || drag)return;
+    const row=arrow.closest('li');
+    if(arrow.dataset.step==='-1')row.previousElementSibling.before(row);
+    else row.nextElementSibling.after(row);
+    updateArrows();
+    (arrow.disabled?row.querySelector('button:enabled'):arrow).focus();
+  };
+  let drag=null;
+  list.onpointerdown=event=>{
+    if(!event.target.closest('.order-grip') || event.button!==0 || !event.isPrimary || drag)return;
+    const row=event.target.closest('li');
+    drag={id:event.pointerId,row,next:row.nextElementSibling,offset:event.clientY-row.getBoundingClientRect().top};
+    list.setPointerCapture(event.pointerId);
+    row.classList.add('moving');
+  };
+  function moveRow() {
+    const {row,offset,y}=drag;
+    row.style.transform='';
+    const bounds=list.getBoundingClientRect();
+    const firstTop=bounds.top-list.scrollTop;
+    const lastTop=firstTop+list.scrollHeight-row.offsetHeight;
+    const top=Math.max(firstTop,Math.min(lastTop,y-offset));
+    const center=top+row.offsetHeight/2;
+    const next=Array.from(list.children).find(other=>{
+      if(other===row)return false;
+      const rect=other.getBoundingClientRect();
+      return center<rect.top+rect.height/2;
+    }) ?? null;
+    if(next!==row.nextElementSibling)list.insertBefore(row,next);
+    row.style.transform='translateY('+(top-row.getBoundingClientRect().top)+'px)';
+  }
+  // Keep long collections reachable while a finger holds the drag handle.
+  function scrollWhileDragging() {
+    const bounds=list.getBoundingClientRect();
+    const step=drag.y<bounds.top+28?-7:drag.y>bounds.bottom-28?7:0;
+    const before=list.scrollTop;
+    list.scrollTop+=step;
+    drag.frame=null;
+    if(list.scrollTop!==before){
+      moveRow();
+      drag.frame=requestAnimationFrame(scrollWhileDragging);
+    }
+  }
+  list.onpointermove=event=>{
+    if(drag?.id!==event.pointerId)return;
+    drag.y=event.clientY;
+    moveRow();
+    if(!drag.frame)drag.frame=requestAnimationFrame(scrollWhileDragging);
+  };
+  list.onpointerup=list.onpointercancel=list.onlostpointercapture=event=>{
+    if(drag?.id!==event.pointerId)return;
+    cancelAnimationFrame(drag.frame);
+    if(event.type!=='pointerup')list.insertBefore(drag.row,drag.next);
+    drag.row.classList.remove('moving');
+    drag.row.style.transform='';
+    drag=null;
+    updateArrows();
+  };
 }
 function budgetPage() {
   const earned=state.income ?? [];
@@ -322,7 +498,7 @@ function budgetPage() {
   const debtMoves=state.debtMoves ?? [];
   const all=[...state.entries,...earned,...state.transfers,...adjustments,...debtMoves];
   const range=budgetRange(budgetAnchor ?? state.week*7,budgetPeriod);
-  const ranges=[...new Map([...Array.from({length:Math.max(0,state.week+1)},(_,i)=>i*7),...all.map(entryOffset),range.start].map(anchor=>{
+  const ranges=budgetPeriod==='day'?[]:[...new Map([...Array.from({length:Math.max(0,state.week+1)},(_,i)=>i*7),...all.map(entryOffset),range.start].map(anchor=>{
     const period=budgetRange(anchor,budgetPeriod);
     return [period.start,period];
   })).values()].sort((a,b)=>a.start-b.start);
@@ -331,9 +507,11 @@ function budgetPage() {
   const matchesAccount=entry=>accountFilter<0 || entry.account===accountFilter;
   const visible=state.entries.filter(entry=>matchesAccount(entry) && within(entry,range));
   const income=earned.filter(entry=>matchesAccount(entry) && within(entry,range));
-  const chart=chartColumns(range.columns.map(column=>({
+  const columns=range.columns.filter(column=>column.hour!==null || [...visible,...income].some(entry=>within(entry,column)));
+  const chart=chartColumns(columns.map(column=>({
     label:column.label,expense:sum(visible.filter(entry=>within(entry,column))),income:sum(income.filter(entry=>within(entry,column)))
   })),budgetBucket,'budget-bucket',true);
+  const budgetChart=budgetPeriod==='day'?'<div class="hourly-chart" role="region" aria-label="График по часам" tabindex="0">'+chart+'</div>':chart;
   const totals=balances();
   const matchesHistory=entry=>!historyRange || within(entry,historyRange);
   const operations=[
@@ -358,15 +536,42 @@ function budgetPage() {
     })
   ].sort(byNewest);
   const history=operations.map(operation=>operation.html).join('') || '<p class="muted">Операций нет.</p>';
-  const historyTitle=bucket?'Операции · '+(bucket.end-bucket.start===1?caseDate.format(date(0,bucket.start)):caseDate.format(date(0,bucket.start))+' — '+caseDate.format(date(0,bucket.end-1))):historyInPeriod?'Операции за период':'Все операции';
+  const historyTitle=bucket?.hour!==undefined?'Операции · '+bucket.label:bucket?'Операции · '+(bucket.end-bucket.start===1?caseDate.format(date(0,bucket.start)):caseDate.format(date(0,bucket.start))+' — '+caseDate.format(date(0,bucket.end-1))):historyInPeriod?'Операции за период':'Все операции';
   const scopes=historyRange?button('Показать все операции','all-operations','quiet'):button('Операции за выбранный период','period-operations','quiet');
-  const filters='<div class="budget-filters"><select id="budget-period" aria-label="Длительность периода">'+Object.entries(periodNames).map(([key,label])=>'<option value="'+key+'"'+(key===budgetPeriod?' selected':'')+'>'+label+'</option>').join('')+'</select><select id="period-filter" aria-label="Период">'+ranges.map(period=>'<option value="'+period.start+'"'+(period.start===range.start?' selected':'')+'>'+period.label+'</option>').join('')+'</select></div>';
+  const filters='<div class="budget-filters"><select id="budget-period" aria-label="Длительность периода">'+Object.entries(periodNames).map(([key,label])=>'<option value="'+key+'"'+(key===budgetPeriod?' selected':'')+'>'+label+'</option>').join('')+'</select>'+(budgetPeriod==='day'?'<input id="budget-date" type="date" aria-label="Дата доходов и расходов" value="'+date(0,range.start).toISOString().slice(0,10)+'">':'<select id="period-filter" aria-label="Период">'+ranges.map(period=>'<option value="'+period.start+'"'+(period.start===range.start?' selected':'')+'>'+period.label+'</option>').join('')+'</select>')+'</div>';
   const obligations=debtTotals();
   const totalBalance=totals.reduce((a,b)=>a+b,0);
   const ownBalance=(obligations.owed>0 || obligations.due>0)
     ? '<span class="net-balance">('+money(totalBalance-obligations.owed)+' без долгов и кредитов)</span>' : '';
   const accountTotal='<div class="metric"><small>На всех счетах</small><strong>'+money(totalBalance)+'</strong>'+ownBalance+'</div>';
-  return '<div class="intro"><div><h1>Бюджет</h1><p class="muted">Счета, расходы и переводы</p></div><div class="actions">'+button('Перевод','transfer')+button('+ Доход','income')+button('+ Добавить улику','add','primary')+'</div></div><div class="totals">'+accountTotal+metric('Расходы за период',sum(visible))+metric('Доходы за период',sum(income))+'</div><div class="split">'+panel('Счета',accountCards(totals))+panel('Доходы и расходы',filters+chart)+'</div><section class="panel spaced debts-overview"><div class="section-head"><h2>Кредиты и долги</h2><a class="outline" href="#budget/debts">Открыть</a></div><div class="totals">'+metric('Я должен',obligations.owed)+metric('Мне должны',obligations.due)+'</div></section><div class="split spaced">'+panel(historyTitle,scopes+history)+panel('Расходы по категориям',rankList(ranks(visible)))+'</div>';
+  const sections={
+    totals:'<div class="totals">'+accountTotal+metric('Расходы за период',sum(visible))+metric('Доходы за период',sum(income))+'</div>',
+    accounts:panel(budgetSections.accounts,accountCards(totals)),
+    chart:panel(budgetSections.chart,filters+budgetChart),
+    investigation:investigation.card(),
+    recurring:panel(budgetSections.recurring,'<a class="outline" href="#budget/recurring">Открыть</a>'),
+    debts:'<section class="panel debts-overview"><div class="section-head"><h2>'+budgetSections.debts+'</h2><a class="outline" href="#budget/debts">Открыть</a></div><div class="totals">'+metric('Я должен',obligations.owed)+metric('Мне должны',obligations.due)+'</div></section>',
+    operations:panel(historyTitle,scopes+history),
+    categories:panel(budgetSections.categories,rankList(ranks(visible)))
+  };
+  const intro='<div class="intro budget-intro"><div><h1>Бюджет</h1>'+button('⇅ Порядок разделов','budget-order','quiet')+'</div><div class="actions">'+button('Перевод','transfer')+button('+ Доход','income')+button('+ Добавить улику','add','primary')+'</div></div>';
+  return intro+sectionLayout(sections,sectionOrder(budgetSections,state.budgetOrder).filter(key=>sections[key]),['totals','debts','investigation']);
+}
+function sectionLayout(sections,order,wide) {
+  const rows=[];
+  for(let i=0;i<order.length;i++){
+    const key=order[i],next=order[i+1];
+    // Preserve the case sidebar when clues or links follow the board.
+    if(key==='board' && ['recent','links'].includes(next)){
+      const side=[];
+      while(['recent','links'].includes(order[i+1]))side.push(sections[order[++i]]);
+      rows.push('<div class="columns">'+sections.board+'<div class="stack">'+side.join('')+'</div></div>');
+    }else if(!wide.includes(key) && next && !wide.includes(next)){
+      rows.push('<div class="split">'+sections[key]+sections[next]+'</div>');
+      i++;
+    }else rows.push(sections[key]);
+  }
+  return '<div class="page-sections">'+rows.join('')+'</div>';
 }
 function debtTotals() {
   return (state.debts ?? []).reduce((totals,debt,i)=>{
@@ -449,7 +654,7 @@ function archivedCasePage(item) {
   const recorded=Array.from({length:item.categoryCount ?? defaultCategories.length},(_,i)=>i).filter(categoryVisible);
   const visible=[...new Set([...recorded,...totals.map(entry=>entry.i),...marked,...(Number.isInteger(item.culprit)?[item.culprit]:[]),...item.links.flatMap(link=>[link.a,link.b])])];
   const board='<section class="board"><div class="section-head"><h2>Сохранённая доска</h2><span class="muted">Суммы за всё дело</span></div><div class="wall archived-wall">'+suspectCards(visible,totals,marked,false,leaders,weeksBySuspect)+'</div><div class="board-note archive-legend"><span>Надпись — недели, когда портрет был под подозрением; отсчёт с начала дела</span><span>Красный крест — виновный за всё дело</span></div></section>';
-  const reports=item.reports.slice().reverse().map((record,i)=>'<details class="archive-week"'+(i===0?' open':'')+'><summary>'+weekLabel(record.week)+'</summary>'+renderReport(record)+'</details>').join('');
+  const reports=item.reports.slice().reverse().map((record,i)=>'<details class="archive-week"'+(i===0?' open':'')+'><summary>'+weekLabel(record.week)+'</summary>'+renderReport(record)+button('Доклад за неделю','export-week:'+record.week)+'</details>').join('');
   const notes=item.links.map(link=>'<div class="row"><div><strong>'+categoryLabel(link.a)+' ↔ '+categoryLabel(link.b)+'</strong>'+(link.note?'<small>'+escape(link.note)+'</small>':'')+'</div></div>').join('');
   const outcome=unresolved?coldCaseText:top.length?'Виновный за всё дело · '+top.map(entry=>categoryLabel(entry.i)).join(', ')+' · '+money(top[0].total):'Расходов в деле нет';
   const decision=item.finalSuspects!==undefined?(lastMarked.length?'<p class="muted">Версия детектива · '+lastMarked.map(categoryLabel).join(', ')+'</p>':''):(!Number.isInteger(item.culprit) || item.culprit===state.unknownSuspect || leaders.includes(item.culprit)?'':'<p class="muted">Решение детектива · '+categoryLabel(item.culprit)+'</p>');
@@ -461,22 +666,39 @@ function blankProfile() {
   const week=calendarPosition(currentDateTime().date).week;
   return {emptyProfile:true,week,start:week,number:1,version:null,links:[],history:[],archive:[],entries:[],transfers:[],income:[],last:0,demoAdded:true};
 }
+// Capture the original order once so resetting still works after moving links.
+const navigation=$('aside nav');
+const tabLinks=Object.fromEntries(Array.from(navigation.querySelectorAll('[data-tab]'),link=>[link.dataset.tab,link]));
+const movableTabs=Object.fromEntries(Object.entries(tabLinks)
+  .filter(([key])=>key!=='settings')
+  .map(([key,link])=>[key,link.textContent]));
+function renderNavigation(tab) {
+  const order=sectionOrder(movableTabs,state.tabOrder);
+  order.push('settings');
+  order.forEach((key,index)=>{
+    const link=tabLinks[key];
+    if(navigation.children[index]!==link)navigation.insertBefore(link,navigation.children[index]);
+    link.classList.toggle('active',key===tab);
+    if(key===tab)link.setAttribute('aria-current','page');
+    else link.removeAttribute('aria-current');
+  });
+}
 function render() {
   const path=location.hash.slice(1).split('/')[0];
-  const tab = ['case','budget','archive','notes','settings'].includes(path)?path:'case';
+  const tab=Object.hasOwn(tabLinks,path)?path:'case';
   $('#report').hidden=['archive','notes','settings'].includes(tab);
   $('.sidebar-foot').textContent=state.emptyProfile?profileStore.active().name:'Демонстрационные данные';
-  document.querySelectorAll('[data-tab]').forEach(a=>{
-    a.classList.toggle('active',a.dataset.tab===tab);
-    if(a.dataset.tab===tab) a.setAttribute('aria-current','page'); else a.removeAttribute('aria-current');
-  });
+  renderNavigation(tab);
   $('#breadcrumb').textContent = {case:'Текущее расследование',budget:'Учёт денег',archive:'Закрытые дела',notes:'Записи и списки',settings:'Настройки приложения'}[tab];
-  $('#main').innerHTML = location.hash==='#budget/debts'?debtsPage():{case:casePage,budget:budgetPage,archive:archivePage,notes:notesPage,settings:settingsPage}[tab]();
+  const file=location.hash.startsWith('#case/detective');
+  if(file)$('#breadcrumb').textContent='Личное дело';
+  $('#main').innerHTML = file?career.page():location.hash==='#budget/investigation'?investigation.page():location.hash==='#budget/recurring'?recurring.page():location.hash==='#budget/debts'?debtsPage():{case:casePage,budget:budgetPage,archive:archivePage,notes:notesPage,settings:settingsPage}[tab]();
   drawThreads();
 }
 function open(title,body,handler) {
   $('#modal').innerHTML = '<div class="section-head"><h2 id="modal-title">'+title+'</h2><button class="x" aria-label="Закрыть" data-action="dismiss">×</button></div><div class="modal-body">'+body+'</div>';
   if (!modal.open) modal.showModal();
+  modal.scrollTop=0;
   const form = $('#modal form');
   if (form && handler) form.onsubmit = event => {
     event.preventDefault();
@@ -527,6 +749,7 @@ function updateEarlierReports(weeks) {
   state.history=state.history.map(record=>weeks.includes(record.week) ? reportData(record.week,record.version) : record);
 }
 function saveEntry(list,index,entry) {
+  if(list===state.entries||list===state.income)career.operation(entry,list[index],list===state.income);
   if(index===null) list.push(entry);
   else list[index]=entry;
 }
@@ -538,11 +761,11 @@ function amountField(label,entry) {
 }
 function add(index=null) {
   const original=state.entries[index];
-  open(original?'Редактировать расход':'Добавить улику','<form class="form">'+amountField('Сумма, ₽',original)+field('cat','Подозреваемый','<select NAME>'+categoryOptions(original?.cat ?? (categoryVisible(1)?1:categoryIndices()[0]))+'</select>')+accountChoices('account','Счёт оплаты',original?.account ?? state.last)+operationDateFields(original?original.time ?? '':state.lastExpenseTime ?? '',original)+noteField(original?.note,'Например, кофе по дороге на работу')+submit(original?'Сохранить изменения':'Сохранить улику')+'</form>',data=>{
+  open(original?'Редактировать расход':'Добавить улику','<form class="form">'+amountField('Сумма, ₽',original)+field('cat','Подозреваемый','<select NAME>'+categoryOptions(original?.cat ?? (categoryVisible(1)?1:categoryIndices()[0]))+'</select>')+accountChoices('account','Счёт оплаты',original?.account ?? state.last)+operationDateFields(original?original.time ?? '':state.lastExpenseTime ?? '',original)+noteField(original?.note,'Например, кофе по дороге на работу')+submit(original?'Сохранить изменения':'Сохранить улику')+(original?button('Удалить расход','delete-expense:'+index,'outline danger'):'')+'</form>',data=>{
     const account=Number(data.get('account'));
     const timing=operationTiming(data,original);
     freezeExistingArchives();
-    saveEntry(state.entries,index,{...timing,cat:Number(data.get('cat')),account,amount:Number(data.get('amount')),note:data.get('note').trim()});
+    saveEntry(state.entries,index,{...timing,cat:Number(data.get('cat')),account,amount:Number(data.get('amount')),note:data.get('note').trim(),recurringPayment:original?.recurringPayment,recurringPlanId:original?.recurringPlanId,investigationNote:original?.investigationNote});
     updateEarlierReports([original?.week,timing.week]);
     if(!original){
       state.last=account;
@@ -551,6 +774,21 @@ function add(index=null) {
     commit(original?'Расход обновлён':timing.week===state.week?'Улика добавлена':'Улика добавлена в бюджет за '+dateLabel(timing.week,timing.day));
   });
   wireOperationDate();
+}
+function confirmOperationDeletion(index,income) {
+  const list=income?state.income:state.entries;
+  const entry=list?.[index];
+  if(!entry||entry.transferFee)return;
+  const kind=income?'доход':'расход';
+  open('Удалить '+kind+'?','<p>'+money(entry.amount)+' · '+caseDate.format(date(entry.week,entry.day))+'</p>'+
+    '<form class="form"><div class="actions"><button type="button" class="outline" data-action="edit-'+
+    (income?'income':'expense')+':'+index+'">Назад</button><button class="primary" type="submit">Удалить</button></div></form>',()=>{
+      if(list[index]!==entry)return;
+      if(!income)freezeExistingArchives();
+      list.splice(index,1);
+      if(!income)updateEarlierReports([entry.week]);
+      commit(income?'Доход удалён':'Расход удалён');
+    });
 }
 function accountEditor(index=null) {
   const original=accounts[index];
@@ -595,7 +833,7 @@ function accountEditor(index=null) {
 }
 function addIncome(index=null) {
   const original=state.income?.[index];
-  open(original?'Редактировать доход':'Добавить доход','<form class="form">'+amountField('Сумма, ₽',original)+accountChoices('account','На счёт',original?.account ?? (accountFilter<0?state.last:accountFilter))+operationDateFields(original?original.time ?? '':currentDateTime().time,original)+noteField(original?.note,'Например, зарплата')+submit(original?'Сохранить изменения':'Зачислить на счёт')+'</form>',data=>{
+  open(original?'Редактировать доход':'Добавить доход','<form class="form">'+amountField('Сумма, ₽',original)+accountChoices('account','На счёт',original?.account ?? (accountFilter<0?state.last:accountFilter))+operationDateFields(original?original.time ?? '':currentDateTime().time,original)+noteField(original?.note,'Например, зарплата')+submit(original?'Сохранить изменения':'Зачислить на счёт')+(original?button('Удалить доход','delete-income:'+index,'outline danger'):'')+'</form>',data=>{
     const account=Number(data.get('account'));
     saveEntry(state.income ??= [],index,{...operationTiming(data,original),account,amount:Number(data.get('amount')),note:data.get('note').trim()});
     commit(original?'Доход обновлён':'Доход зачислен на счёт');
@@ -636,7 +874,7 @@ function debtEditor(index=null,moveIndex=null) {
       if(reminder.enabled&&(!reminder.time||(type==='credit'&&!reminder.day)||(type!=='credit'&&!reminder.date))){
         $('#debt-feedback').textContent='Укажи дату или ежемесячный день и время напоминания.';return;
       }
-      const item={type,name:data.get('name').trim(),reminder};
+      const item={...debt,type,name:data.get('name').trim(),reminder};
       if(!item.name){
         form.elements.name.setCustomValidity('Введи название.');
         form.elements.name.reportValidity();
@@ -647,6 +885,7 @@ function debtEditor(index=null,moveIndex=null) {
     }
     const account=data.has('cash')?Number(data.get('account')):null;
     saveEntry(state.debtMoves ??= [],moveIndex,{...operationTiming(data,original),debt:id,action:opening?'open':'pay',account,amount});
+    career.debtChanged(id,state.debtMoves[moveIndex??(state.debtMoves.length-1)],original);
     commit(original?'Запись обновлена':opening?'Кредит или долг добавлен':'Погашение записано');
   });
   const form=$('#modal form');
@@ -764,7 +1003,10 @@ function suspectEditor(index=null) {
   function showPortraits() {
     const choices=portraitChoices[portraitGroup];
     groupButtons.forEach(button=>button.setAttribute('aria-selected',String(button.dataset.portraitGroup===portraitGroup)));
-    grid.innerHTML=choices.map(slot=>'<button type="button" class="portrait-option" data-slot="'+slot+'" aria-label="Портрет '+(slot+1)+'">'+portraitImage(slot)+'</button>').join('');
+    grid.innerHTML=choices.map(slot=>{
+      const label=slot===petsPortrait?'Кот, джек-рассел-терьер и три амадины':'Портрет '+(slot+1);
+      return '<button type="button" class="portrait-option" data-slot="'+slot+'" aria-label="'+label+'">'+portraitImage(slot)+'</button>';
+    }).join('');
     selectPortrait(choices.includes(chosen)?chosen:pickRandom(choices));
   }
   grid.addEventListener('click',event=>{
@@ -800,7 +1042,7 @@ function deleteSuspect(index) {
       target=categories.findIndex((name,i)=>i!==index && categoryVisible(i) && name.trim().toLocaleLowerCase('ru')==='неизвестный');
       if(target<0) {
         target=categories.length;
-        (state.customSuspects ??= []).push({name:'Неизвестный',portrait:42});
+        (state.customSuspects ??= []).push({name:'Неизвестный',portrait:unknownPortrait});
         categories.push('Неизвестный');
       }
       state.unknownSuspect=target;
@@ -847,7 +1089,7 @@ function linkEditor(index, a, b) {
     const a=Number(data.get('a')), b=Number(data.get('b'));
     if(a===b){form.elements.b.setCustomValidity('Выберите другого подозреваемого.');form.elements.b.reportValidity();return;}
     const newLink={a,b,note:data.get('note').trim()};
-    if(existing)state.links[index]=newLink; else state.links.push(newLink);
+    if(existing)state.links[index]=newLink; else {state.links.push(newLink);career.event('links');}
     first=null; commit('Связь сохранена');
   });
   $('#modal form').addEventListener('input',event=>event.currentTarget.elements.b.setCustomValidity(''));
@@ -876,7 +1118,7 @@ function decisionAllowed() {
   const now=new Date();
   const key=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
   const today=calendarPosition(key);
-  return !!state.ignoreDecisionDate || (today.week===state.week && today.day>=5);
+  return !!state.ignoreDecisionDate || today.week>state.week || (today.week===state.week && today.day>=5);
 }
 function report(week=state.week) {
   const selected=Number.isInteger(week) && week>=state.start && week<=state.week?week:state.week;
@@ -886,7 +1128,9 @@ function report(week=state.week) {
   open('Итоги недели','<label class="field">Неделя расследования<select id="report-week">'+options+'</select></label>'+renderReport(record)+'<p class="muted">Закрыть или продолжить дело можно в последние два дня текущей недели расследования — в субботу и воскресенье.</p><div class="actions"><button type="button" class="outline" data-action="closeCase"'+(disabled?' disabled':'')+'>Закрыть дело</button><button type="button" class="primary" data-action="continue"'+(disabled?' disabled':'')+'>Продолжить</button></div><div>'+button('Доклад капитану','active-case-report','outline')+'</div>');
 }
 function advance() {
-  state.history.push(reportData());
+  const record=reportData();
+  career.decision(record);
+  state.history.push(record);
   state.week++;
 }
 function suspectPicker(marked, single=false) {
@@ -952,6 +1196,7 @@ function closeCasePreview(marked) {
     if(!decisionAllowed()){report();return;}
     const record=state.week===state.start?reportData(state.week,marked):reportData();
     state.archive.push({number:state.number,start:state.start,categoryCount:categories.length,culprit:leaders[0] ?? null,finalSuspects:marked.slice(),entries,total:sum(entries),links:state.links,reports:[...state.history,record]});
+    career.decision(record,state.archive.at(-1));
     state.week++; state.start=state.week; state.number++; state.history=[]; state.version=null; state.links=[]; first=null; editing=false;
     location.hash='case';
     commit('Дело закрыто. Открыто новое дело');
@@ -964,7 +1209,9 @@ document.addEventListener('click',event=>{
   const [action,value]=target.dataset.action.split(':');
   const i=Number(value);
   switch(action){
-    case 'notification-settings':open('Настройки уведомлений',reminderSettings());break;
+    case 'notification-settings':open('Уведомления',reminderSettings());break;
+    case 'budget-order':editSectionOrder(budgetSections,'budgetOrder');break;
+    case 'case-order':editSectionOrder(caseSections,'caseOrder');break;
     case 'add':add();break;
     case 'paste-calc':{
       const amount=$('#modal form [name="amount"]');
@@ -991,11 +1238,14 @@ document.addEventListener('click',event=>{
       break;
     case 'thread':linkEditor(i);break;
     case 'unlink':state.links.splice(i,1);first=null;commit('Связь удалена');break;
-    case 'budget-bucket':
+    case 'budget-bucket': {
+      const hourlyScroll=$('.hourly-chart')?.scrollLeft;
       budgetBucket=budgetBucket===i?-1:i;
       render();
+      if(hourlyScroll!==undefined)$('.hourly-chart').scrollLeft=hourlyScroll;
       document.querySelector('[data-action="budget-bucket:'+i+'"]')?.focus({preventScroll:true});
       break;
+    }
     case 'all-operations':budgetBucket=-1;historyInPeriod=false;render();break;
     case 'period-operations':historyInPeriod=true;render();break;
     case 'account':
@@ -1003,6 +1253,8 @@ document.addEventListener('click',event=>{
       budgetBucket=-1;render();
       document.querySelector('[data-action="account:'+i+'"]')?.focus({preventScroll:true});
       break;
+    case 'delete-expense':confirmOperationDeletion(i,false);break;
+    case 'delete-income':confirmOperationDeletion(i,true);break;
     case 'edit-expense':add(i);break;
     case 'edit-income':addIncome(i);break;
     case 'edit-transfer':transfer(i);break;
@@ -1026,16 +1278,27 @@ document.addEventListener('keydown',event=>{
 });
 document.addEventListener('change',event=>{
   if(event.target.id==='case-week'){caseWeek=Number(event.target.value);caseDay=-1;render();$('#case-week').focus({preventScroll:true});return;}
-  if(!['budget-period','period-filter'].includes(event.target.id))return;
+  if(!['budget-period','period-filter','budget-date'].includes(event.target.id))return;
   const {id,value}=event.target;
   if(id==='budget-period') budgetPeriod=value;
   if(id==='period-filter') budgetAnchor=Number(value);
+  if(id==='budget-date'){
+    if(!value){render();return;}
+    const {week,day}=calendarPosition(value);
+    budgetAnchor=week*7+day;
+  }
   historyInPeriod=true;
   budgetBucket=-1;render();
   document.getElementById(id)?.focus({preventScroll:true});
 });
 $('#report').addEventListener('click',report);
-window.addEventListener('hashchange',()=>{editing=false;first=null;caseWeek=null;caseDay=-1;render();});
+window.addEventListener('hashchange',()=>{
+  if(location.hash==='#budget'||state.career.last!==currentDateTime().date)save();
+  if(location.hash.startsWith('#case/detective'))window.scrollTo(0,0);
+  editing=false;first=null;caseWeek=null;caseDay=-1;render();});
 window.addEventListener('resize',drawThreads);
+save();
 render();
-syncReminderDigest();
+setInterval(()=>{
+  if(!document.hidden&&state.career.last!==currentDateTime().date){applyAutoClose();save();render();}
+},60000);

@@ -77,7 +77,7 @@ public final class Reminders extends BroadcastReceiver {
         }catch(Exception error){return "Детектив, пора проверить бюджет.";}
     }
     static String debtReminderText(String payload,int index){
-        try{JSONArray debts=new JSONObject(payload).optJSONArray("debtReminders");if(debts==null||index<0||index>=debts.length())return "Детектив, проверь срок по долгу.";JSONObject debt=debts.optJSONObject(index);if(debt==null)return "Детектив, проверь срок по долгу.";String name=debt.optString("name","долг");String title="credit".equals(debt.optString("type"))?"Ежемесячный платёж по кредиту «"+name+"».":"Сегодня срок по долгу «"+name+"».";return "Детектив, "+title+" Остаток: "+formatMoney(debt.optDouble("remaining",0));}catch(Exception error){return "Детектив, проверь срок по долгу.";}
+        try{JSONArray debts=new JSONObject(payload).optJSONArray("debtReminders");if(debts==null||index<0||index>=debts.length())return "Детектив, проверь срок по долгу.";JSONObject debt=debts.optJSONObject(index);if(debt==null)return "Детектив, проверь срок по долгу.";String name=debt.optString("name","долг");if("recurring".equals(debt.optString("type")))return "Предстоит платёж «"+name+"» на "+formatMoney(debt.optDouble("remaining",0));String title="credit".equals(debt.optString("type"))?"Ежемесячный платёж по кредиту «"+name+"».":"Сегодня срок по долгу «"+name+"».";return "Детектив, "+title+" Остаток: "+formatMoney(debt.optDouble("remaining",0));}catch(Exception error){return "Детектив, проверь срок по долгу.";}
     }
     static void notifyNow(Context context,int kind){
         NotificationManager manager=(NotificationManager)context.getSystemService(Context.NOTIFICATION_SERVICE);

@@ -8,15 +8,28 @@ function settingsPage() {
   const reset='<p class="muted">Перед удалением можно сохранить резервную копию.</p><div class="settings-actions spaced">'+button('Очистить активный профиль','clear-profile','outline danger')+button('Стереть данные всех профилей','clear-all','outline danger')+'</div>';
   const section=(title,body)=>'<details class="panel settings-section"><summary><strong>'+title+'</strong><span>Показать</span></summary><div class="panel-body">'+body+'</div></details>';
   const notification=panel('Уведомления','<div class="settings-notification"><p class="muted">Расписание и показатели уведомлений</p>'+button('Настроить уведомления','notification-settings','primary')+'</div>');
-  return '<div class="intro"><div><h1>Настройки</h1><p class="muted">Оформление, профили и данные</p></div></div><div class="settings-list">'+notification+
+  return '<div class="intro"><div><h1>Настройки</h1><p class="muted">Оформление, профили и данные · 0.2.1</p></div></div><div class="settings-list">'+notification+
+    '<button type="button" class="panel section-head tab-order" data-action="tab-order" aria-haspopup="dialog"><span><strong>Порядок вкладок</strong><small>«Настройки» всегда на последнем месте</small></span><span aria-hidden="true">⇅</span></button>'+
+    section('Досье детектива',career.settings())+
     section('Оформление','<div class="theme-options">'+themes+'</div>')+
     section('Доска подозреваемых','<div class="form"><label><input id="board-sort-manual" type="checkbox" '+(state.boardSort?.manual?'checked':'')+'> Расставлять портреты вручную</label><label><input id="board-sort-enabled" type="checkbox" '+(state.boardSort?.enabled?'checked':'')+'> Сортировать портреты по сумме расходов</label><label class="field">Период сортировки<select id="board-sort-period"><option value="week" '+(state.boardSort?.period!=='case'?'selected':'')+'>За текущую неделю</option><option value="case" '+(state.boardSort?.period==='case'?'selected':'')+'>За всё дело</option></select></label><p class="muted">При ручной расстановке перетаскивайте портреты на доске. Сортировка по сумме показывает сначала наибольшие расходы.</p></div>')+
     section('Профили',profiles+'<div class="spaced">'+button('+ Новый профиль','new-profile','primary')+'</div>')+
-    section('Резервная копия',backup)+section('Для теста','<label><input id="ignore-decision-date" type="checkbox" '+(state.ignoreDecisionDate?'checked':'')+'> Не учитывать системную дату при принятии решения по делу</label><p class="muted">Разрешает закрывать или продолжать текущую неделю в любой день для проверки.</p>')+section('Удаление данных',reset)+'</div>';
+    section('Резервная копия',backup)+section('Для теста','<div class="form"><label><input id="admin-mode" type="checkbox" '+(state.adminMode===true?'checked':'')+'> Режим админа</label><label id="investigation-admin" '+(state.adminMode?'':'hidden')+'><input id="investigation-enabled" type="checkbox" '+(investigation.enabled()?'checked':'')+'> Тайное расследование</label><label><input id="ignore-decision-date" type="checkbox" '+(state.ignoreDecisionDate?'checked':'')+'> Не учитывать системную дату при принятии решения по делу</label><p class="muted">Разрешает закрывать или продолжать текущую неделю в любой день для проверки.</p></div>')+section('Удаление данных',reset)+'</div>';
 }
 
 (() => {
   document.addEventListener('change',event=>{
+    if(event.target.id==='admin-mode'){
+      state.adminMode=event.target.checked;
+      $('#investigation-admin').hidden=!state.adminMode;
+      save();
+      return;
+    }
+    if(event.target.id==='investigation-enabled'&&state.adminMode===true){
+      state.investigationEnabled=event.target.checked;
+      save();
+      return;
+    }
     if(['board-sort-enabled','board-sort-period','board-sort-manual'].includes(event.target.id)) {
       const manual=document.getElementById('board-sort-manual');
       const enabled=document.getElementById('board-sort-enabled');
@@ -38,10 +51,13 @@ function settingsPage() {
   function validData(data) {
     if(!isObject(data) || !int(data.week) || !int(data.start) || data.start>data.week || !int(data.number) || data.number<1) return false;
     if(!optionalList(data.customAccounts,account=>isObject(account) && socialName(account.name,46) && slot(account.art,accountArt.length) && number(account.opening)))return false;
-    if(!optionalList(data.customSuspects,suspect=>isObject(suspect) && socialName(suspect.name,46) && slot(suspect.portrait,33)))return false;
-    const validOverrides=(value,count,property,max)=>value===undefined || isObject(value) && Object.entries(value).every(([i,record])=>
-      /^\d+$/.test(i) && slot(Number(i),count) && isObject(record) && socialName(record.name,46) && slot(record[property],max));
-    if(!validOverrides(data.accountOverrides,defaultAccounts.length,'art',accountArt.length) || !validOverrides(data.suspectOverrides,defaultCategories.length,'portrait',42))return false;
+    const validPortrait=id=>portraitChoices.any.includes(id);
+    if(!optionalList(data.customSuspects,(suspect,i)=>isObject(suspect) && socialName(suspect.name,46) &&
+      (validPortrait(suspect.portrait) || (suspect.portrait===unknownPortrait && data.unknownSuspect===defaultCategories.length+i))))return false;
+    const validOverrides=(value,count,validArt)=>value===undefined || isObject(value) && Object.entries(value).every(([i,record])=>
+      /^\d+$/.test(i) && slot(Number(i),count) && isObject(record) && socialName(record.name,46) && validArt(record));
+    if(!validOverrides(data.accountOverrides,defaultAccounts.length,record=>slot(record.art,accountArt.length)) ||
+       !validOverrides(data.suspectOverrides,defaultCategories.length,record=>validPortrait(record.portrait)))return false;
     const accountCount=defaultAccounts.length+(data.customAccounts?.length ?? 0), categoryCount=defaultCategories.length+(data.customSuspects?.length ?? 0);
     if(!optionalList(data.hiddenAccounts,i=>slot(i,defaultAccounts.length)) || data.hiddenAccounts?.length>=accountCount)return false;
     if(data.accountOverrides && !Object.values(data.accountOverrides).every(account=>(account.opening===undefined || number(account.opening)) && (account.type===undefined || slot(account.type,accountTypes.length))))return false;
@@ -59,7 +75,7 @@ function settingsPage() {
     const note=entry=>isObject(entry) && socialName(entry.title,80) && ['note','checklist'].includes(entry.type) &&
       text(entry.body) && noteDate(entry.created) && noteDate(entry.updated) &&
       list(entry.tasks,task=>isObject(task) && socialName(task.text,160) && typeof task.done==='boolean');
-    return validAccount(data.last) && optionalList(data.notes,note) &&
+    return recurring.valid(data.recurringPayments,validAccount,validCategory) && career.valid(data.career) && validAccount(data.last) && optionalList(data.notes,note) &&
       (data.version===null || isObject(data.version) && int(data.version.week) && version(data.version.cats ?? data.version.cat)) &&
       list(data.links,link) && list(data.history,report) && list(data.entries,expense) &&
       list(data.transfers,entry=>timed(entry) && validAccount(entry.from) && validAccount(entry.to) && (entry.fee===undefined || number(entry.fee))) &&
@@ -76,6 +92,7 @@ function settingsPage() {
     try {
       save();
       const saved=await saveExportFile(JSON.stringify(profileStore.backup(),null,2),'application/json','delo-o-rashodah-rezervnaya-kopiya.json');
+      if(saved)career.backup();
       flash(saved?'Резервная копия сохранена':'Сохранение отменено');
     }catch(error){
       console.error(error);
@@ -139,7 +156,7 @@ function settingsPage() {
         if(names.some(name=>!name) || new Set(names).size!==names.length){status.textContent='У каждого счёта должно быть своё непустое название.';return;}
         const profile=blankProfile();
         profile.deletedSuspects=defaultCategories.map((_,i)=>i).filter(i=>!draft.selected.includes(i));
-        profile.customSuspects=[{name:'Неизвестный',portrait:42}];
+        profile.customSuspects=[{name:'Неизвестный',portrait:unknownPortrait}];
         profile.unknownSuspect=defaultCategories.length;
         profile.hiddenAccounts=defaultAccounts.map((_,i)=>i).filter(i=>i>=draft.accounts.length);
         profile.accountOverrides={};
@@ -180,6 +197,7 @@ function settingsPage() {
     if(!trigger)return;
     const [action,value]=trigger.dataset.action.split(':');
     switch(action){
+      case 'tab-order':editSectionOrder(movableTabs,'tabOrder','Порядок вкладок');break;
       case 'theme':profileStore.setTheme(value);render();document.querySelector('[data-action="theme:'+value+'"]')?.focus();break;
       case 'switch-profile':save();profileStore.switchTo(value);location.reload();break;
       case 'new-profile':save();newProfile();break;

@@ -345,6 +345,11 @@ dialog:has(.case-close-preview){width:min(95vw,760px)}
 .notification-digest-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 @media(max-width:520px){.notification-digest-fields{grid-template-columns:1fr}}
 .settings-list{display:grid;gap:10px;max-width:920px;margin:0 auto}
+.tab-order{width:100%;text-align:left;flex-wrap:nowrap;padding:13px 18px}
+.tab-order strong{font:700 19px var(--serif)}
+.tab-order small{display:block;color:var(--muted);margin-top:4px;line-height:1.35}
+.tab-order [aria-hidden]{color:var(--red);font-size:21px}
+.tab-order:hover{border-color:var(--red)}
 .settings-section>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;cursor:pointer;background:#f9f4e9}
 .settings-section>summary::-webkit-details-marker{display:none}
 .settings-section>summary:after{content:'＋';color:var(--red);font-size:18px;margin-left:auto}
@@ -355,3 +360,74 @@ dialog:has(.case-close-preview){width:min(95vw,760px)}
 [data-theme=dark] .settings-section>summary:hover,[data-theme=dark] .settings-section[open]>summary{background:#38302a}
 .settings-notification{display:flex;align-items:center;justify-content:space-between;gap:12px}
 @media(max-width:520px){.settings-notification{align-items:flex-start;flex-direction:column}}
+
+/* Keep the close control beside the title even on a narrow phone. */
+#modal>.section-head{flex-wrap:nowrap;align-items:flex-start;gap:8px}
+#modal>.section-head h2{min-width:0;align-self:center;overflow-wrap:anywhere}
+#modal>.section-head .x{flex:0 0 40px;height:40px;margin-left:auto;line-height:1}
+#modal:has(#reminder-settings)>.section-head{position:sticky;top:0;z-index:2;padding:5px 8px 5px 16px}
+#reminder-settings,.order-editor{min-width:0;grid-template-columns:minmax(0,1fr)}
+#reminder-settings .field,#reminder-settings fieldset,#reminder-settings select{min-width:0;margin:0}
+#reminder-settings .digest-account-list[hidden]{display:none}
+#reminder-settings label{overflow-wrap:anywhere}
+#reminder-settings>label:not(.field){display:flex;align-items:baseline;gap:6px}
+@media(max-width:520px){
+  #modal:has(#reminder-settings,.order-editor)>.section-head{padding:4px 6px 4px 14px}
+  #modal:has(#reminder-settings,.order-editor) #modal-title{font-size:21px}
+  #modal:has(#reminder-settings,.order-editor)>.modal-body{padding:14px}
+  #reminder-settings{gap:10px}
+  #reminder-settings .muted,.order-editor .muted{font-size:13px;line-height:1.4}
+  #reminder-settings .notification-digest{padding:0;border:0;gap:9px}
+  #reminder-settings .digest-item{padding:10px;gap:9px}
+}
+
+.page-sections{display:grid;gap:20px;grid-template-columns:minmax(0,1fr)}
+.page-sections>.totals{margin:0}
+.page-sections .split{grid-template-columns:repeat(2,minmax(0,1fr))}
+.order-editor ol{display:grid;gap:6px;padding:3px;margin:0;list-style:none;max-height:clamp(150px,90dvh - 230px,540px);overflow-y:auto;overscroll-behavior:contain;overflow-anchor:none}
+.order-editor li{display:grid;grid-template-columns:38px minmax(0,1fr) 40px 40px;align-items:center;padding:3px 4px 3px 0;gap:4px;background:var(--paper);border:1px solid var(--line);border-radius:6px}
+.order-editor li strong{font-size:13px;overflow-wrap:anywhere}
+.order-editor li .outline{padding:0;height:40px;font-size:20px;line-height:1}
+.order-editor li :disabled{opacity:.3;cursor:default}
+.order-editor .order-grip{display:grid;place-items:center;align-self:stretch;color:var(--muted);font-size:23px;touch-action:none;user-select:none;cursor:grab}
+.order-editor li.moving{position:relative;z-index:1;border-color:var(--red);box-shadow:0 4px 12px #231d1a33}
+.order-editor .moving .order-grip{cursor:grabbing;color:var(--red)}
+.order-editor .actions{justify-content:space-between;gap:8px}
+@media(max-width:650px){
+  .budget-intro>div:first-child{width:100%;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px}
+  .budget-intro .quiet,.case-intro .quiet{font-size:12px}
+  .budget-intro .actions{width:100%;gap:6px}
+  .budget-intro .actions button{flex:1;padding:9px 5px;font-size:clamp(11px,3.3vw,14px);min-height:38px}
+  .page-sections,.page-sections .split{gap:16px;grid-template-columns:minmax(0,1fr)}
+}
+
+.case-intro .actions{justify-content:flex-end}
+.note-tools{display:flex;align-items:center;gap:10px 16px;flex-wrap:wrap;margin-bottom:18px}
+.note-filter{display:flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:7px}
+.note-filter button{flex:1;background:transparent;border:0;border-radius:4px;padding:8px 14px;font-weight:600;min-height:36px}
+.note-filter button[aria-pressed=true]{background:var(--red);color:white}
+[data-theme=dark] .note-filter button[aria-pressed=true]{background:#852f3c;color:#fff4ea}
+#note-sort{width:auto;max-width:100%;min-width:0;font-size:13px;min-height:40px}
+.note-tools .quiet{min-height:36px}
+.order-editor li strong{line-height:1.3}
+@media(max-width:650px){
+  .case-intro .actions{width:100%;justify-content:space-between;gap:6px}
+  .case-intro .primary{padding:10px;font-size:13px}
+  .note-tools{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:12px}
+  .note-tools .quiet{justify-self:end;padding:4px 0}
+  .note-filter button{padding:7px 5px}
+  #note-sort{width:100%}
+}
+.budget-filters input[type=date]{width:100%;min-width:0;border:1px solid var(--line);border-radius:5px;padding:8px;background:var(--paper)}
+.payment-item{display:grid;gap:6px;padding:12px 0}
+.payment-item+.payment-item{border-top:1px solid var(--line)}
+.payment-item p,.payment-item small{color:var(--muted)}
+.payment-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:3px}
+.operation-edit-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+.operation-edit-actions .repeat-payment{display:inline-grid;place-items:center;min-width:32px;min-height:32px;padding:0;border:1px solid var(--line);border-radius:5px;font-size:19px;line-height:1}
+.operation.recurring-operation{border-inline-start:3px solid var(--red);padding-inline-start:8px}
+.operation .recurring-marker{color:var(--red);font-weight:600}
+.hourly-chart{overflow-x:auto;padding:4px 3px 8px}
+.hourly-chart .grouped-chart{width:max-content;min-width:100%;gap:8px}
+.hourly-chart .bar{flex:0 0 42px;min-width:42px}
+.hourly-chart .bar:last-child{flex-basis:58px}

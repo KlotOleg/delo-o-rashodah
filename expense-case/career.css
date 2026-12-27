@@ -1,0 +1,81 @@
+.detective{max-width:760px;margin:auto;display:grid;grid-template-columns:minmax(0,1fr);gap:16px;line-height:1.45}
+.detective h1{font-size:clamp(28px,6.9vw,44px);line-height:1.1}
+.detective h2{font-size:24px}
+.detective h3{font:700 21px/1.2 var(--serif)}
+.file-cover{display:flex;align-items:center;gap:18px;border:1px solid #735438;border-radius:8px;padding:22px;color:#ffefcd;background:radial-gradient(ellipse at 12% 35%,#543323 0%,transparent 60%),repeating-linear-gradient(45deg,#ffffff03 0 1px,transparent 1px 5px),#261c17;box-shadow:inset 0 0 0 4px #2b1d16,inset 0 0 0 5px #ab8657}
+.badge-art{display:block;aspect-ratio:360/405;background-repeat:no-repeat;background-position:center;background-color:#1d120f}
+.file-cover .badge-art{width:26%;max-width:108px;flex-shrink:0;mask-image:radial-gradient(ellipse closest-side,#000 86%,transparent 118%)}
+.file-info{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:5px;font-size:13px;overflow-wrap:anywhere}
+.file-caption,.dispatch summary span{font-size:11px;letter-spacing:.13em;text-transform:uppercase;line-height:1.3;font-weight:700;color:#e3ba80}
+.file-info strong{font:700 27px/1.15 var(--serif)}
+.file-info small{color:#edd3a9;font-size:12px}
+.file-cover progress,.job progress{display:block;appearance:none;border:0;width:100%;height:6px;border-radius:8px;overflow:hidden;margin:5px 0;background:var(--line)}
+.file-cover progress::-webkit-progress-bar,.job progress::-webkit-progress-bar{background:var(--line)}
+.file-cover progress::-webkit-progress-bar{background:#634d3b}
+.file-cover progress::-webkit-progress-value{background:linear-gradient(90deg,#c99452,#ffe3a2)}
+.job progress::-webkit-progress-value{background:var(--stripe)}
+.file-link{display:block}
+.file-link .file-cover{padding:14px 20px}
+.file-link .badge-art{max-width:72px}
+.file-link .file-info strong{font-size:20px}
+.file-link .file-info{gap:2px}
+.file-link:hover .file-cover{border-color:#d5a25e}
+.file-tabs{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line);font-size:14px;font-weight:600}
+.file-tabs a{text-align:center;padding:11px 0;color:var(--muted)}
+.file-tabs [aria-current]{color:var(--red);border-bottom:3px solid}
+.job,.file-today,.job-footer,.file-fold{padding:16px}
+.file-meta,.file-controls,.file-line{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.file-meta,.file-controls{flex-wrap:wrap;font-size:13px}
+.file-today,.job,.job-footer,.file-heading,.medal-view{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.file-today .outline{white-space:normal}
+.file-controls .quiet,.job .quiet{padding:5px 0;font-size:13px}
+.file-heading{gap:3px;margin-top:5px}
+.job+.job,.job-footer,.file-line+.file-line{border-top:1px solid var(--line)}
+.job p,.job-footer p,.file-heading p,.file-meta span,.file-line small{color:var(--muted)}
+.job select{max-width:100%}
+.job .file-meta:first-child span{display:flex;align-items:center;gap:7px}
+.job .file-meta:first-child span:before{content:'';border-radius:100%;width:9px;height:9px;background:var(--stripe)}
+.tier-0{--stripe:#45815a}.tier-1{--stripe:#be852f}.tier-2{--stripe:#b83d3f}.tier-3{--stripe:#8967af}
+.job-footer,.dispatch summary{background:color-mix(in srgb,var(--board) 35%,transparent)}
+.job-footer strong,.file-line b,.job .file-meta b,.medal-view strong{color:var(--red)}
+.dispatch,.file-fold{border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.dispatch summary,.file-fold summary{cursor:pointer;font:700 18px var(--serif)}
+.dispatch summary{display:grid;text-align:center;padding:22px;gap:10px;background:linear-gradient(145deg,transparent 49%,#96734740 50%,transparent 51%) left top/50% 100% no-repeat,linear-gradient(-145deg,transparent 49%,#96734740 50%,transparent 51%) right top/50% 100% no-repeat,#e6cfaa;color:#4b3324}
+.dispatch summary span{justify-self:center;transform:rotate(-3deg);border:2px solid;color:#852d2b;padding:5px 9px;background:#eddab8}
+.file-fold .file-fold{margin-top:12px}
+.file-fold[open]>summary{margin-bottom:10px}
+.file-line{padding:10px 0;overflow-wrap:anywhere}
+.file-line small{display:block;margin-top:4px}
+.file-line b{flex-shrink:0}
+.medal-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;max-width:480px}
+.medal-tile{background:#231813;border:1px solid #957044;display:flex;flex-direction:column;align-items:center;padding:3px 3px 7px;color:#fce5bf;gap:4px;min-width:0;border-radius:7px}
+.medal-tile:hover{border-color:#d5ac71}
+.medal-tile .badge-art{width:100%;border-radius:4px}
+.medal-tile strong{font:700 13px/1.18 var(--serif);overflow-wrap:anywhere;max-width:100%}
+.medal-tile small{margin-top:auto;color:#ecc78f;font-size:10px}
+.medal-view{text-align:center;font-size:16px}
+.medal-view .badge-art{width:min(100%,290px);margin:auto;border-radius:8px}
+#career-settings a{color:var(--red);font-weight:bold}
+@media(max-width:500px){
+  .detective{gap:12px}
+  .file-cover,.file-link .file-cover{padding:16px 13px;gap:11px}
+  .file-cover .file-info{font-size:12px}
+  .file-cover .file-info strong{font-size:21px}
+  .file-tabs{font-size:clamp(11px,3.35vw,14px)}
+  .file-caption{font-size:10px}
+  .file-cover .file-info small{font-size:11px}
+  .job,.file-fold,.file-today,.job-footer{padding:13px}
+  .medal-tile strong{font-size:11px}
+  .file-controls .quiet{font-size:12px}
+}
+.toast{max-width:min(400px,calc(100vw - 40px));white-space:pre-line;line-height:1.45;pointer-events:none}
+.badge-silhouette{position:relative;background:radial-gradient(ellipse,#39291f,#1d120f)}
+.badge-silhouette::before,.badge-silhouette::after{content:"";position:absolute;background:#110d0b}
+.badge-silhouette::before{inset:5% 21% 68%;clip-path:polygon(0 0,100% 0,100% 64%,58% 100%,42% 100%,0 64%)}
+.badge-silhouette::after{inset:32% 15% 6%;border-radius:50%;box-shadow:0 0 0 1px #86674666}
+.rank-art{display:block;flex-shrink:0;width:85px;aspect-ratio:384/341.333;background-image:url(rank-epaulettes.png);background-size:400% 300%;border-radius:5px}
+.rank-row{display:flex;align-items:center;border-bottom:1px solid var(--line);gap:8px}
+.rank-row .rank-art{width:50px}
+.rank-row .file-line{flex:1;min-width:0}
+.file-cover .rank-art{width:26%;max-width:108px}
+.file-link .rank-art{max-width:72px}

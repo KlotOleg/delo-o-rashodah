@@ -22,7 +22,7 @@ function reminderDigestPayload(){
  for(const entry of state.entries){const key=dateKey(entry.week,entry.day);daily[key]=(daily[key]??0)+entry.amount;}
  const accountBalances=accountIndices().map(index=>({index,balance:balances()[index]}));
  const debtReminders=(state.debts??[]).map((debt,index)=>({index,name:debt.name,type:debt.type,remaining:debtBalance(index),...(debt.reminder??{})}));
- return JSON.stringify({accountBalances,daily,reports:reminderReportSchedules(),debtReminders});
+ return JSON.stringify({accountBalances,daily,reports:reminderReportSchedules(),debtReminders:[...debtReminders,...recurring.nativeReminders()]});
 }
 function syncReminderDigest(){
  if(window.NativeReminders?.setDigest)window.NativeReminders.setDigest(reminderDigestPayload());
@@ -36,6 +36,7 @@ function applyAutoClose(){
  const totals=ranks(entries);
  const report=reportData(state.week);
  state.archive.push({number:state.number,start:state.start,categoryCount:categories.length,culprit:caseAssessment(totals).leaders[0] ?? null,entries,total:sum(entries),links:state.links,reports:[...state.history,report],autoClosed:true});
+ career.decision(report,state.archive.at(-1));
  state.week=current;state.start=current;state.number++;state.history=[];state.version=null;state.links=[];
  save();
 }
@@ -62,4 +63,4 @@ document.addEventListener('change',event=>{
  if(accounts)accounts.hidden=!$('#reminder-settings input[name="reportItem_'+key+'"][value="balance"]').checked;
 });
 document.addEventListener('DOMContentLoaded',()=>{applyAutoClose();syncReminderDigest();render();});
-window.addEventListener('focus',()=>{applyAutoClose();syncReminderDigest();render();});
+window.addEventListener('focus',()=>{applyAutoClose();if(state.career.last!==currentDateTime().date)save();else syncReminderDigest();render();});

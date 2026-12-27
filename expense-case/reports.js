@@ -93,13 +93,13 @@
     return {title:index===null?'Бюджет · все счета':'Бюджет · '+accounts[index].name,tables};
   }
 
-  function weekReport(record) {
-    const entries=state.entries.filter(entry=>entry.week===record.week).slice().sort(byNewest);
+  function weekReport(record,archive=null) {
+    const entries=(archive?archiveEntries(archive):state.entries).filter(entry=>entry.week===record.week).slice().sort(byNewest);
     const totals=ranks(entries), marked=eligibleSuspects(record.version), result=weeklyResult(record);
     const visible=categoryIndices();
     return {
-      title:caseTitle(state.number,state.start)+' · '+weekLabel(record.week),
-      board:{visible,links:state.links,top:[],marked,totals},
+      title:caseTitle(archive?.number??state.number,archive?.start??archive?.reports[0].week??state.start)+' · '+weekLabel(record.week),
+      board:{visible,links:archive?.links??state.links,top:[],marked,totals},
       tables:[
         table('Итоги недели',['Показатель','Значение'],[
           ['Неделя',weekLabel(record.week)],['Расходы, ₽',sum(entries)],
@@ -242,8 +242,9 @@
 
   function reportFor(action,index) {
     if(action==='export-week' || action==='export-weeks') {
-      const records=state.history.filter(record=>action==='export-weeks' || record.week===index);
-      return {title:action==='export-weeks'?'Завершённые недели дела № '+state.number:'Неделя · '+weekLabel(index),filename:action==='export-weeks'?'doklad-nedeli':'doklad-nedelya-'+dateKey(index,0),sections:records.map(weekReport)};
+      const archive=activeArchive();
+      const records=(archive?.reports??state.history).filter(record=>action==='export-weeks' || record.week===index);
+      return {title:action==='export-weeks'?'Завершённые недели дела № '+state.number:'Неделя · '+weekLabel(index),filename:action==='export-weeks'?'doklad-nedeli':'doklad-nedelya-'+dateKey(index,0),sections:records.map(record=>weekReport(record,archive))};
     }
     if(action==='export-case'){
       const item=activeArchive();
@@ -265,6 +266,7 @@
       try {
         const data=await (pdf?pdfReport(report):excelReport(report));
         const saved=await saveExportFile(data,pdf?'application/pdf':'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',report.filename+(pdf?'.pdf':'.xlsx'));
+        if(saved)career.exported(report.filename);
         status.textContent=saved?'Доклад сохранён.':'Сохранение отменено.';
       } catch(error) {
         console.error(error);
@@ -292,7 +294,7 @@
       tables:[table('Итог дела',['Показатель','Значение'],[['Период',weekLabel(state.start)+' — '+weekLabel(state.week)],['Расходы за всё дело, ₽',sum(entries)],['Статус','Расследование продолжается']]),
         table('Категории',['Категория','Расходы, ₽'],totals.map(row=>[categories[row.i],row.total])),
         table('Текущие связи на доске',['Первый портрет','Второй портрет','Заметка'],state.links.map(link=>[categories[link.a],categories[link.b],link.note ?? '']))]};
-    return {title:'Текущее дело № '+state.number,filename:'doklad-delo-'+state.number,sections:[summary,...records.map(weekReport)]};
+    return {title:'Текущее дело № '+state.number,filename:'doklad-delo-'+state.number,sections:[summary,...records.map(record=>weekReport(record))]};
   }
 
   document.addEventListener('click',event=>{
