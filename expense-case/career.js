@@ -280,7 +280,6 @@ const career = (() => {
   }
   function closeWeek(p){
     const g=profile();
-    if(!state.reminders?.autoClose&&state.week===calendarPosition(p.start).week)fine('late');
 
     assess(p,true);
     g.perfect=p.premium?g.perfect+1:0;
@@ -392,7 +391,7 @@ const career = (() => {
   }
   function decision(record,item,legacy=false){
     if(!record)return;
-    const g=profile(),faults=[],hit=weeklyResult(record);
+    const g=profile(),faults=[],hit=item?.cityOutcome??weeklyResult(record);
     g.hits=hit?(g.hits||0)+1:0;
     g.misses=hit===false?(g.misses||0)+1:0;
     medal(12,g.hits>=5);

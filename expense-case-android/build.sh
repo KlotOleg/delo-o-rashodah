@@ -10,7 +10,7 @@ if [[ -z "$sdk" ]]; then
 fi
 tools="$sdk/build-tools/35.0.0"
 platform="$sdk/platforms/android-35/android.jar"
-output="${1:-$project/dist/delo-o-rashodah-0.2.1.apk}"
+output="${1:-$project/dist/delo-o-rashodah-0.2.2.apk}"
 output="$(realpath -m "$output")"
 keystore="${EXPENSE_CASE_TEST_KEYSTORE:-$project/.signing/debug.keystore}"
 work="$(mktemp -d)"

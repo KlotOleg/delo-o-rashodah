@@ -282,7 +282,7 @@ function casePage() {
     report:'<div>'+button('Доклад капитану','active-case-report','primary')+'</div>'
   };
   const order=sectionOrder(caseSections,state.caseOrder).filter(key=>sections[key]);
-  return intro+sectionLayout(sections,order,['detective','totals','board','report']);
+  return intro+caseWeekNotice()+sectionLayout(sections,order,['detective','totals','board','report']);
 }
 function options(values, selected) {
   return values.map((value,i)=>'<option value="'+i+'"'+(i===selected?' selected':'')+'>'+escape(value)+'</option>').join('');
@@ -1114,24 +1114,48 @@ function renderReport(record) {
   const matchLabel=i=>'<span class="report-match">'+categoryLabel(i)+'</span>';
   return '<p class="muted">'+weekLabel(week)+'</p>'+(version.length?'<div class="report-result '+(result===true?'report-result-success':result===false?'report-result-miss':'report-result-neutral')+'"><strong>'+(result===null?'Нет данных для проверки':result?'<span class="report-result-icon" aria-hidden="true">✓</span> Версия подтвердилась':'<span class="report-result-icon" aria-hidden="true">✕</span> Версия не подтвердилась')+'</strong><p>Твоя версия · '+version.map(i=>hitIds.has(i)?matchLabel(i):categoryLabel(i)).join(', ')+'</p>'+(hits.length?'<p>Совпадение · '+hits.map(item=>matchLabel(item.i)).join(', ')+'</p>':'')+'</div>':'')+(leaders.length?'<p><strong>Больше всего ушло на '+leaders.map(l=>categoryLabel(l.i)).join(' и ')+' · '+money(leaders[0].total)+'</strong></p>':'')+'<section class="panel"><div class="panel-body">'+rankList(list)+'</div></section>';
 }
+function suspectLimit() {
+  const rank=state.career?.rank ?? 0;
+  return Math.min(selectableSuspects().length,rank>=4?1:rank>=2?2:MAX_SUSPECTS);
+}
+const testWeekdays=['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье','Понедельник следующей недели'];
+function investigationClock() {
+  const simulated=state.testInvestigationDay;
+  if(Number.isInteger(simulated)&&simulated>=0&&simulated<testWeekdays.length){
+    const week=state.testInvestigationWeek??state.week;
+    return {date:dateKey(week,simulated),time:simulated===7?'00:00':state.testInvestigationTime??'12:00'};
+  }
+  return currentDateTime();
+}
+function canChooseSuspects() {
+  const today=calendarPosition(investigationClock().date);
+  return state.closedCaseWeek!==state.week && today.week===state.week && today.day<=2 && suspectLimit()>0;
+}
 function decisionAllowed() {
-  const now=new Date();
-  const key=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
-  const today=calendarPosition(key);
-  return !!state.ignoreDecisionDate || today.week>state.week || (today.week===state.week && today.day>=5);
+  return state.adminMode===true && state.closedCaseWeek!==state.week;
+}
+function caseWeekNotice() {
+  const week=calendarPosition(investigationClock().date).week;
+  const previous=state.archive.findLast(item=>item.reports.at(-1)?.week===week-1);
+  const city=previous?.cityOutcome===true
+    ? 'Поздравляю, на прошлой неделе вы поймали воришку. Горожане приветливы, улыбаются и здороваются с вами!!'
+    : 'Внимание, в городе продолжает орудовать воришка, горожане закрывают двери и не доверяют никому. Даже вам!!';
+  const status=state.closedCaseWeek===state.week?'Дело закрыто. Новое откроется в понедельник в 00:00.':
+    'Выбор подозреваемых открыт с понедельника по среду. Дело закрывается в воскресенье в 23:50 по Москве.';
+  return panel('Недельное расследование',
+    (Number.isInteger(state.testInvestigationDay)?'<p class="muted">Тестовый день · '+testWeekdays[state.testInvestigationDay]+' · '+escape(investigationClock().time)+'</p>':'')+
+    (previous?.cityOutcome!==undefined?'<p role="status">'+city+'</p>':'')+
+    '<p class="muted spaced">'+status+'</p>'+
+    (canChooseSuspects()?button('Выбрать подозреваемых · '+suspectLimit(),'continue','primary'):''));
 }
 function report(week=state.week) {
   const selected=Number.isInteger(week) && week>=state.start && week<=state.week?week:state.week;
   const record=selected===state.week?reportData():state.history.find(item=>item.week===selected) ?? reportData(selected,[]);
   const options=Array.from({length:state.week-state.start+1},(_,i)=>{const w=state.start+i;return '<option value="'+w+'"'+(w===selected?' selected':'')+'>'+weekLabel(w)+'</option>';}).join('');
-  const disabled=selected!==state.week || !decisionAllowed();
-  open('Итоги недели','<label class="field">Неделя расследования<select id="report-week">'+options+'</select></label>'+renderReport(record)+'<p class="muted">Закрыть или продолжить дело можно в последние два дня текущей недели расследования — в субботу и воскресенье.</p><div class="actions"><button type="button" class="outline" data-action="closeCase"'+(disabled?' disabled':'')+'>Закрыть дело</button><button type="button" class="primary" data-action="continue"'+(disabled?' disabled':'')+'>Продолжить</button></div><div>'+button('Доклад капитану','active-case-report','outline')+'</div>');
-}
-function advance() {
-  const record=reportData();
-  career.decision(record);
-  state.history.push(record);
-  state.week++;
+  const actions=selected===state.week?(canChooseSuspects()?button('Выбрать подозреваемых','continue','primary'):'')+
+    (decisionAllowed()?button('Закрыть дело','closeCase'):''):'';
+  open('Итоги недели','<label class="field">Неделя расследования<select id="report-week">'+options+'</select></label>'+renderReport(record)+
+    '<div class="actions">'+actions+'</div>'+button('Доклад капитану','active-case-report','outline'));
 }
 function suspectPicker(marked, single=false) {
   const type=single?'radio':'checkbox', field=single?'culprit':'version';
@@ -1140,24 +1164,26 @@ function suspectPicker(marked, single=false) {
   return '<div class="version-grid compact-suspects" role="group" aria-label="Подозреваемые">'+cards+'</div>';
 }
 function continueCase() {
-  if(!decisionAllowed()){report();return;}
-  const marked = eligibleSuspects(state.version?.cats ?? state.version?.cat);
-  open('Версия на следующую неделю','<p>Отметь до трёх подозреваемых. Чтобы продолжить без версии, оставь портреты без отметок.</p><form class="form">'+suspectPicker(marked)+'<div class="row"><p class="muted" id="version-count" role="status"></p><button class="quiet" type="button" id="clear-version">Снять отметки</button></div><div class="actions"><button class="outline" type="button" data-action="back-to-week-report">Назад</button><button class="primary" type="submit">Продолжить расследование</button></div></form>',data=>{
-    if(!decisionAllowed()){report();return;}
-    const cats=eligibleSuspects(data.getAll('version').map(Number)).slice(0,MAX_SUSPECTS);
-    advance(); state.version=cats.length?{cats,week:state.week}:null;
-    if(!state.demoAdded){state.entries.push(...seed(nextSample,state.week));state.demoAdded=true;}
-    showAll=cats.some(cat=>cat>=6);
-    location.hash='case';
-    commit('Началась новая неделя');
-  });
+  if(!canChooseSuspects()){report();return;}
+  const limit=suspectLimit();
+  const marked=eligibleSuspects(state.version?.cats ?? state.version?.cat).slice(0,limit);
+  open('Версия на текущую неделю','<p>Выбери подозреваемых по своему званию.</p><form class="form">'+suspectPicker(marked)+
+    '<p class="muted" id="version-count" role="status"></p><button class="quiet" type="button" id="clear-version">Снять отметки</button>'+
+    submit('Сохранить версию')+'</form>',data=>{
+      if(!canChooseSuspects()){report();return;}
+      const cats=[...new Set(eligibleSuspects(data.getAll('version').map(Number)))];
+      if(cats.length!==suspectLimit()){flash('Выбери подозреваемых по текущему лимиту');return;}
+      state.version={cats,week:state.week};
+      commit('Версия сохранена');
+    });
   const form=$('#modal form');
   const choices=[...form.querySelectorAll('input[name="version"]')];
   const updateChoices=()=>{
     const count=choices.filter(choice=>choice.checked).length;
-    for(const choice of choices) choice.disabled=!choice.checked && count>=MAX_SUSPECTS;
-    $('#version-count').textContent='Выбрано '+count+' из '+MAX_SUSPECTS;
+    for(const choice of choices) choice.disabled=!choice.checked && count>=limit;
+    $('#version-count').textContent='Выбрано '+count+' из '+limit;
     $('#clear-version').disabled=count===0;
+    form.querySelector('[type=submit]').disabled=count!==limit;
   };
   form.addEventListener('change',updateChoices);
   $('#clear-version').addEventListener('click',()=>{
@@ -1169,19 +1195,6 @@ function continueCase() {
 }
 function closeCase() {
   if(!decisionAllowed()){report();return;}
-  if(!selectableSuspects().length){closeCasePreview([]);return;}
-  if(state.week===state.start && state.history.length===0) {
-    open('Закрыть дело','<p>Кого считаешь виновным? Выбери подозреваемого до просмотра итоговой доски.</p><form class="form">'+suspectPicker([],true)+'<div class="actions"><button class="outline" type="button" data-action="back-to-week-report">Назад</button><button class="primary" type="submit">Посмотреть итог дела</button></div></form>',(data,form)=>{
-      const selected=data.get('culprit');
-      if(selected===null){const firstChoice=form.querySelector('[name="culprit"]');firstChoice?.setCustomValidity('Выбери подозреваемого.');firstChoice?.reportValidity();return;}
-      if(!decisionAllowed()){report();return;}
-      const chosen=Number(selected);
-      if(!selectableSuspects().includes(chosen))return;
-      closeCasePreview([chosen]);
-    });
-    $('#modal form').addEventListener('change',()=>$('#modal form').querySelectorAll('[name="culprit"]').forEach(input=>input.setCustomValidity('')));
-    return;
-  }
   closeCasePreview(state.version?.week===state.week?eligibleSuspects(state.version.cats ?? state.version.cat):[]);
 }
 function closeCasePreview(marked) {
@@ -1194,12 +1207,10 @@ function closeCasePreview(marked) {
   const leaderLine=unresolved?'<p><strong>Наибольшие расходы:</strong> '+top.map(row=>categoryLabel(row.i)).join(', ')+' · '+money(top[0].total)+'</p>':'<p><strong>Виновный за всё дело:</strong> '+(leaders.length?leaders.map(categoryLabel).join(', ')+' · '+money(totals[0].total):'нет расходов')+'</p>';
   open('Итог дела','<div class="case-close-preview"><p'+(unresolved?' class="cold-case-status"':'')+'>'+escape(result)+'</p><p><strong>Подозреваемые:</strong> '+(marked.length?marked.map(categoryLabel).join(', '):'не выбраны')+'</p>'+leaderLine+'<section class="board"><div class="section-head"><h2>Итоговая доска</h2><span class="muted">Суммы за всё дело</span></div><div class="wall">'+suspectCards(visible,totals,marked,false,leaders)+'</div><div class="board-note">Бордовый круг — твоя версия · Красный крест — виновный за всё дело</div></section><form class="form">'+submit('Закрыть дело')+'</form></div>',()=>{
     if(!decisionAllowed()){report();return;}
-    const record=state.week===state.start?reportData(state.week,marked):reportData();
-    state.archive.push({number:state.number,start:state.start,categoryCount:categories.length,culprit:leaders[0] ?? null,finalSuspects:marked.slice(),entries,total:sum(entries),links:state.links,reports:[...state.history,record]});
-    career.decision(record,state.archive.at(-1));
-    state.week++; state.start=state.week; state.number++; state.history=[]; state.version=null; state.links=[]; first=null; editing=false;
+    archiveWeeklyCase(false);
     location.hash='case';
-    commit('Дело закрыто. Открыто новое дело');
+    commit('Дело закрыто');
+
   });
   drawThreads($('#modal .wall'));
 }
@@ -1271,7 +1282,6 @@ document.addEventListener('click',event=>{
 });
 document.addEventListener('change',event=>{
   if(event.target.id==='report-week') report(Number(event.target.value));
-  if(event.target.id==='ignore-decision-date') {state.ignoreDecisionDate=event.target.checked;save();}
 });
 document.addEventListener('keydown',event=>{
   if(event.target.matches('.thread-hit') && ['Enter',' '].includes(event.key)){event.preventDefault();linkEditor(Number(event.target.dataset.action.split(':')[1]));}
@@ -1300,5 +1310,8 @@ window.addEventListener('resize',drawThreads);
 save();
 render();
 setInterval(()=>{
-  if(!document.hidden&&state.career.last!==currentDateTime().date){applyAutoClose();save();render();}
-},60000);
+  if(document.hidden)return;
+  const changed=applyAutoClose();
+  if(state.career.last!==currentDateTime().date)save();
+  if(changed){if(modal.open)modal.close();render();}
+},1000);

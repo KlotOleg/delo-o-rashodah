@@ -5,7 +5,7 @@ function reminderSettings(){
  const dayOptions=weekdays.map((name,i)=>'<option value="'+i+'"'+(Number(reports.weekly.day)===i?' selected':'')+'>'+name+'</option>').join('');
  const monthOptions=[...Array.from({length:28},(_,i)=>'<option value="'+(i+1)+'"'+(Number(reports.monthly.day)===i+1?' selected':'')+'>'+(i+1)+'-го числа</option>'),'<option value="last"'+(reports.monthly.day==='last'?' selected':'')+'>В последний день месяца</option>'].join('');
  const reportCards=[['daily','Каждый день','<label class="field">Время<input name="reportTime_daily" type="time" value="'+escape(reports.daily.time)+'" required></label>'],['weekly','Раз в неделю','<label class="field">День недели<select name="reportDay_weekly">'+dayOptions+'</select></label><label class="field">Время<input name="reportTime_weekly" type="time" value="'+escape(reports.weekly.time)+'" required></label>'],['monthly','Раз в месяц','<label class="field">День месяца<select name="reportDay_monthly">'+monthOptions+'</select></label><label class="field">Время<input name="reportTime_monthly" type="time" value="'+escape(reports.monthly.time)+'" required></label>']].map(([key,title,when])=>'<fieldset class="digest-item"><legend>'+title+'</legend><label><input name="reportEnabled_'+key+'" type="checkbox" '+(reports[key].enabled?'checked':'')+'> Включить уведомление</label><div class="digest-metrics">'+itemsFor(key)+'</div>'+accountsFor(key)+'<div class="notification-digest-fields">'+when+'</div></fieldset>').join('');
- return '<form id="reminder-settings" class="form"><label><input name="noon" type="checkbox" '+(p.noon?'checked':'')+'> Напоминать в 12:00</label><label><input name="evening" type="checkbox" '+(p.evening?'checked':'')+'> Вечернее напоминание</label><label class="field">Время вечером<input name="time" type="time" value="'+escape(p.time ?? '21:00')+'" required></label><label><input name="sunday" type="checkbox" '+(p.sunday?'checked':'')+'> Итоги недели в воскресенье в 18:00</label><label><input name="autoClose" type="checkbox" '+(p.autoClose?'checked':'')+'> Автоматически закрывать дело в понедельник в 00:00</label><p class="muted">Автозакрытие выполняется при следующем открытии приложения после полуночи. Виновный определяется по расходам за всё дело.</p><section class="notification-digest"><h3>Финансовые уведомления</h3><p class="muted">В ежедневном, еженедельном и ежемесячном уведомлении можно отдельно выбрать показатели.</p>'+reportCards+'</section><div class="actions"><button type="button" class="outline" data-action="test-reminder">Тестовое уведомление</button><button class="primary">Сохранить</button></div><p class="muted">Время уведомлений — по часовому поясу телефона. Android может задерживать напоминания в режиме энергосбережения.</p></form>';
+ return '<form id="reminder-settings" class="form"><label><input name="noon" type="checkbox" '+(p.noon?'checked':'')+'> Напоминать в 12:00</label><label><input name="evening" type="checkbox" '+(p.evening?'checked':'')+'> Вечернее напоминание</label><label class="field">Время вечером<input name="time" type="time" value="'+escape(p.time ?? '21:00')+'" required></label><label><input name="sunday" type="checkbox" '+(p.sunday?'checked':'')+'> Итоги недели в воскресенье в 18:00</label><p class="muted">Дело закрывается автоматически в воскресенье в 23:50 по Москве.</p><section class="notification-digest"><h3>Финансовые уведомления</h3><p class="muted">В ежедневном, еженедельном и ежемесячном уведомлении можно отдельно выбрать показатели.</p>'+reportCards+'</section><div class="actions"><button type="button" class="outline" data-action="test-reminder">Тестовое уведомление</button><button class="primary">Сохранить</button></div><p class="muted">Время уведомлений — по часовому поясу телефона. Android может задерживать напоминания в режиме энергосбережения.</p></form>';
 }
 function reminderReportSchedules(){
  const existing=state.reminders?.digestReports;
@@ -27,18 +27,38 @@ function reminderDigestPayload(){
 function syncReminderDigest(){
  if(window.NativeReminders?.setDigest)window.NativeReminders.setDigest(reminderDigestPayload());
 }
+function archiveWeeklyCase(automatic){
+ const week=state.week;
+ if(state.closedCaseWeek===week)return;
+ const marked=eligibleSuspects(state.version?.week===week?state.version.cats??state.version.cat:[]);
+ const beforeCutoff=e=>e.day!==6||!e.time||e.time<'23:50';
+ const entries=structuredClone(state.entries.filter(e=>e.week>=state.start&&e.week<=week&&(!automatic||e.week!==week||beforeCutoff(e))));
+ const list=ranks(entries.filter(e=>e.week===week));
+ const leaders=list.filter(e=>e.total===list[0]?.total);
+ const caught=!leaders.some(e=>e.i===state.unknownSuspect)&&leaders.some(e=>marked.includes(e.i));
+ const record={week,list,leaders,version:marked,result:marked.length&&leaders.length?caught:null};
+ const item={number:state.number,start:state.start,categoryCount:categories.length,culprit:caseAssessment(ranks(entries)).leaders[0]??null,
+   finalSuspects:marked,entries,total:sum(entries),links:structuredClone(state.links),reports:[...state.history,record],autoClosed:automatic,cityOutcome:caught};
+ state.archive.push(item);
+ state.closedCaseWeek=week;
+ career.decision(record,item);
+}
 function applyAutoClose(){
- if(!state.reminders?.autoClose)return;
- const current=calendarPosition(currentDateTime().date).week;
- if(current<=state.week)return;
- const ended=current-1;
- const entries=state.entries.filter(e=>e.week>=state.start && e.week<=ended);
- const totals=ranks(entries);
- const report=reportData(state.week);
- state.archive.push({number:state.number,start:state.start,categoryCount:categories.length,culprit:caseAssessment(totals).leaders[0] ?? null,entries,total:sum(entries),links:state.links,reports:[...state.history,report],autoClosed:true});
- career.decision(report,state.archive.at(-1));
- state.week=current;state.start=current;state.number++;state.history=[];state.version=null;state.links=[];
- save();
+ const now=investigationClock();
+ const current=calendarPosition(now.date);
+ if(current.week<state.week)return false;
+ const rolled=current.week>state.week;
+ const deadline=current.day===6&&now.time>='23:50';
+ let changed=false;
+ if(rolled){
+   if(state.closedCaseWeek!==state.week)archiveWeeklyCase(true);
+   state.week=current.week;state.start=current.week;state.number++;
+   state.history=[];state.version=null;state.links=[];
+   changed=true;
+ }
+ if(deadline&&state.closedCaseWeek!==state.week){archiveWeeklyCase(true);changed=true;}
+ if(changed)save();
+ return changed;
 }
 document.addEventListener('submit',event=>{
  if(event.target.id!=='reminder-settings')return;
@@ -46,7 +66,7 @@ document.addEventListener('submit',event=>{
  const data=new FormData(event.target);
  const digestReports={daily:{enabled:data.has('reportEnabled_daily'),time:data.get('reportTime_daily'),items:data.getAll('reportItem_daily'),accounts:data.getAll('reportAccount_daily').map(Number)},weekly:{enabled:data.has('reportEnabled_weekly'),day:Number(data.get('reportDay_weekly')),time:data.get('reportTime_weekly'),items:data.getAll('reportItem_weekly'),accounts:data.getAll('reportAccount_weekly').map(Number)},monthly:{enabled:data.has('reportEnabled_monthly'),day:data.get('reportDay_monthly'),time:data.get('reportTime_monthly'),items:data.getAll('reportItem_monthly'),accounts:data.getAll('reportAccount_monthly').map(Number)}};
  if(Object.entries(digestReports).some(([key,report])=>report.enabled&&(!report.items.length||report.items.includes('balance')&&!report.accounts.length))){flash('Выбери показатели и хотя бы один счёт для баланса');return;}
- state.reminders={noon:data.has('noon'),evening:data.has('evening'),sunday:data.has('sunday'),autoClose:data.has('autoClose'),time:data.get('time'),digestReports};
+ state.reminders={noon:data.has('noon'),evening:data.has('evening'),sunday:data.has('sunday'),time:data.get('time'),digestReports};
  save();
  const p=state.reminders,[hour,minute]=p.time.split(':').map(Number);
  window.NativeReminders?.configure(p.noon,p.evening,p.sunday,hour,minute,reminderDigestPayload());

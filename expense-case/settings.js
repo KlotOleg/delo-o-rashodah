@@ -8,17 +8,30 @@ function settingsPage() {
   const reset='<p class="muted">Перед удалением можно сохранить резервную копию.</p><div class="settings-actions spaced">'+button('Очистить активный профиль','clear-profile','outline danger')+button('Стереть данные всех профилей','clear-all','outline danger')+'</div>';
   const section=(title,body)=>'<details class="panel settings-section"><summary><strong>'+title+'</strong><span>Показать</span></summary><div class="panel-body">'+body+'</div></details>';
   const notification=panel('Уведомления','<div class="settings-notification"><p class="muted">Расписание и показатели уведомлений</p>'+button('Настроить уведомления','notification-settings','primary')+'</div>');
-  return '<div class="intro"><div><h1>Настройки</h1><p class="muted">Оформление, профили и данные · 0.2.1</p></div></div><div class="settings-list">'+notification+
+  return '<div class="intro"><div><h1>Настройки</h1><p class="muted">Оформление, профили и данные · 0.2.2</p></div></div><div class="settings-list">'+notification+
     '<button type="button" class="panel section-head tab-order" data-action="tab-order" aria-haspopup="dialog"><span><strong>Порядок вкладок</strong><small>«Настройки» всегда на последнем месте</small></span><span aria-hidden="true">⇅</span></button>'+
     section('Досье детектива',career.settings())+
     section('Оформление','<div class="theme-options">'+themes+'</div>')+
     section('Доска подозреваемых','<div class="form"><label><input id="board-sort-manual" type="checkbox" '+(state.boardSort?.manual?'checked':'')+'> Расставлять портреты вручную</label><label><input id="board-sort-enabled" type="checkbox" '+(state.boardSort?.enabled?'checked':'')+'> Сортировать портреты по сумме расходов</label><label class="field">Период сортировки<select id="board-sort-period"><option value="week" '+(state.boardSort?.period!=='case'?'selected':'')+'>За текущую неделю</option><option value="case" '+(state.boardSort?.period==='case'?'selected':'')+'>За всё дело</option></select></label><p class="muted">При ручной расстановке перетаскивайте портреты на доске. Сортировка по сумме показывает сначала наибольшие расходы.</p></div>')+
     section('Профили',profiles+'<div class="spaced">'+button('+ Новый профиль','new-profile','primary')+'</div>')+
-    section('Резервная копия',backup)+section('Для теста','<div class="form"><label><input id="admin-mode" type="checkbox" '+(state.adminMode===true?'checked':'')+'> Режим админа</label><label id="investigation-admin" '+(state.adminMode?'':'hidden')+'><input id="investigation-enabled" type="checkbox" '+(investigation.enabled()?'checked':'')+'> Тайное расследование</label><label><input id="ignore-decision-date" type="checkbox" '+(state.ignoreDecisionDate?'checked':'')+'> Не учитывать системную дату при принятии решения по делу</label><p class="muted">Разрешает закрывать или продолжать текущую неделю в любой день для проверки.</p></div>')+section('Удаление данных',reset)+'</div>';
+    section('Резервная копия',backup)+section('Для теста','<div class="form"><label><input id="admin-mode" type="checkbox" '+(state.adminMode===true?'checked':'')+'> Режим админа</label><label id="investigation-admin" '+(state.adminMode?'':'hidden')+'><input id="investigation-enabled" type="checkbox" '+(investigation.enabled()?'checked':'')+'> Тайное расследование</label><label class="field">День расследования<select id="test-investigation-day"><option value="">По календарю</option>'+testWeekdays.map((day,i)=>'<option value="'+i+'" '+(state.testInvestigationDay===i?'selected':'')+'>'+day+'</option>').join('')+'</select></label><label class="field">Время расследования<input type="time" id="test-investigation-time" value="'+escape(state.testInvestigationTime??'12:00')+'"></label><p class="muted">Дата операций остаётся реальной. Воскресенье после 23:50 закроет текущее дело, а следующий понедельник откроет новое.</p></div>')+section('Удаление данных',reset)+'</div>';
 }
 
 (() => {
   document.addEventListener('change',event=>{
+    if(event.target.id==='test-investigation-day'||event.target.id==='test-investigation-time'){
+      const selected=$('#test-investigation-day').value;
+      if(selected===''){
+        delete state.testInvestigationDay;
+        delete state.testInvestigationWeek;
+      }else{
+        if(state.testInvestigationDay!==Number(selected))state.testInvestigationWeek=state.week;
+        state.testInvestigationDay=Number(selected);
+      }
+      state.testInvestigationTime=$('#test-investigation-time').value||'12:00';
+      if(!applyAutoClose())save();
+      return;
+    }
     if(event.target.id==='admin-mode'){
       state.adminMode=event.target.checked;
       $('#investigation-admin').hidden=!state.adminMode;
