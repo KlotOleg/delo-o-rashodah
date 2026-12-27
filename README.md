@@ -2,7 +2,7 @@
 
 Приложение для ведения бюджета в форме детективного расследования. В проект входят веб-интерфейс и Android-оболочка с локальным хранением данных.
 
-Версия **0.2.1** для Android 8.0 и новее. [Скачать APK](https://github.com/KlotOleg/delo-o-rashodah/releases/download/v0.2.1/delo-o-rashodah-0.2.1.apk) · [История версий](CHANGELOG.md)
+Версия **0.2.1** для Android 8.0 и новее. [Скачать APK](https://github.com/KlotOleg/delo-o-rashodah/raw/main/expense-case/downloads/delo-o-rashodah-0.2.1.apk) · [История версий](CHANGELOG.md)
 
 ## Досье детектива
 

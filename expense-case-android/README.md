@@ -1,6 +1,6 @@
 # «Дело о расходах» для Android
 
-Версия 0.2.1 для Android 8.0 и новее с актуальным Android System WebView. [Скачать APK 0.2.1](https://github.com/KlotOleg/delo-o-rashodah/releases/download/v0.2.1/delo-o-rashodah-0.2.1.apk). Для установки Android может попросить разрешить установку приложений из источника, через который открыт APK.
+Версия 0.2.1 для Android 8.0 и новее с актуальным Android System WebView. [Скачать APK 0.2.1](https://github.com/KlotOleg/delo-o-rashodah/raw/main/expense-case/downloads/delo-o-rashodah-0.2.1.apk). Для установки Android может попросить разрешить установку приложений из источника, через который открыт APK.
 
 В оболочку включены интерфейс, портреты, шрифты и генераторы PDF и Excel. Нулевой профиль создаётся при первом запуске. Данные профилей хранятся во внутреннем хранилище приложения. У APK нет разрешения INTERNET, резервное копирование средствами Android отключено.
 
